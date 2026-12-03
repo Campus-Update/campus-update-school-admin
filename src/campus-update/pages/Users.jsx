@@ -5,42 +5,27 @@ import RowMenu from '../components/RowMenu.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { StatusPill } from '../components/Pills.jsx';
 import { AdminModal, AdminSuccessModal } from '../components/forms.jsx';
-import { AdminDetailsDialog, DeactivateAdminDialog, SuspendAdminDialog } from '../components/AdminActionDialogs.jsx';
+import { AdminDetailsDialog, DeactivateAdminDialog } from '../components/AdminActionDialogs.jsx';
+import { roleLabel } from '../lib/roles.js';
 import { useData } from '../context/DataContext.jsx';
 import { initials, relativeTime } from '../lib/format.js';
 
 export default function Users() {
-  const { admins, institution, toast } = useData();
+  const { admins, academic, institution, me, toast } = useData();
   const [modal, setModal] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [deactivating, setDeactivating] = useState(null);
-  const [suspending, setSuspending] = useState(null);
 
-  const activate = (admin) => {
-    admins.update(admin.id, {
-      status: 'Active',
-      activatedAt: new Date().toISOString(),
-    });
-    toast('Administrator activated');
+  const activate = async (admin) => {
+    if (await admins.update(admin.id, { status: 'Active' })) toast('Administrator activated');
   };
 
-  const deactivate = (admin, reason) => {
-    admins.update(admin.id, {
-      status: 'Deactivated',
-      deactivatedAt: new Date().toISOString(),
-      deactivationReason: reason,
-    });
-    setDeactivating(null);
-    toast('Administrator deactivated');
-  };
-
-  const suspend = (admin) => {
-    admins.update(admin.id, {
-      status: 'Suspended',
-      suspendedAt: new Date().toISOString(),
-    });
-    setSuspending(null);
-    toast('Administrator suspended');
+  // The server records active or not active. The reason is for this screen only.
+  const deactivate = async (admin) => {
+    if (await admins.update(admin.id, { status: 'Deactivated' })) {
+      setDeactivating(null);
+      toast('Administrator deactivated');
+    }
   };
 
   const columns = [
@@ -48,7 +33,7 @@ export default function Users() {
       <div className="adm"><span className="avatar-i" aria-hidden="true">{initials(r.name)}</span><div><b>{r.name}</b><small>{r.email}</small></div></div>
     ) },
     { key: 'role', label: 'Role', sort: true },
-    { key: 'scope', label: 'Scope', sort: true },
+    { key: 'scope', label: 'Area', sort: true },
     { key: 'status', label: 'Status', sort: true, render: (r) => <StatusPill status={r.status} /> },
     { key: 'lastActive', label: 'Last active', sort: true, sortValue: (r) => (r.lastActive ? new Date(r.lastActive).getTime() : 0), render: (r) => relativeTime(r.lastActive) },
     {
@@ -58,9 +43,8 @@ export default function Users() {
           { label: 'View Details', icon: 'eye', dividerAfter: true, run: () => setViewing(r) },
           { label: 'Edit Administrator', icon: 'edit', run: () => setModal({ item: r }) },
           ...(r.status === 'Active'
-            ? [{ label: 'Suspend User', icon: 'pause', danger: true, run: () => setSuspending(r) }]
+            ? [{ label: 'Deactivate User', icon: 'deactivate', danger: true, run: () => setDeactivating(r) }]
             : [{ label: 'Activate', icon: 'power', variant: 'success', run: () => activate(r) }]),
-          ...(r.status === 'Deactivated' ? [] : [{ label: 'Deactivate User', icon: 'deactivate', danger: true, run: () => setDeactivating(r) }]),
         ]} />
       ),
     },
@@ -71,28 +55,41 @@ export default function Users() {
   return (
     <div>
       <div className="toolbar">
-        <div className="note"><span><b>Publishing rights are scoped.</b> A department administrator can only reach their own department. Nobody at a school can publish to another institution.</span></div>
+        <div className="note"><span><b>Publishing rights are scoped.</b> Faculty admins reach their faculty, department admins their department, and course reps only their level. Nobody at a school can publish to another institution.</span></div>
         {add}
       </div>
+      {admins.sample && !admins.error && <p className="muted-text" style={{ margin: '0 0 10px' }}>Rows with a “.example” email are sample administrators, shown for illustration. They are not saved to the server.</p>}
+      {admins.error && <p className="err" role="alert" style={{ margin: '0 0 10px' }}>Could not load administrators: {admins.error}</p>}
       <DataTable caption="Administrators" columns={columns} rows={admins.rows} empty={<EmptyState title="No administrators" text="Add someone who can publish on behalf of your institution." action={add} />} />
       {modal && (
         modal.success
-          ? <AdminSuccessModal item={modal.success} onClose={() => setModal(null)} />
+          ? <AdminSuccessModal item={modal.success} institutionName={institution.name} onClose={() => setModal(null)} />
           : <AdminModal
             item={modal.item}
             existing={admins.rows}
+            academic={academic}
+            me={me}
             institutionName={institution.name}
             onClose={() => setModal(null)}
-            onSave={(data) => {
+            onSave={async (data) => {
               if (modal.item) {
-                admins.update(modal.item.id, data);
-                toast('Changes saved');
-                setModal(null);
+                const ok = await admins.update(modal.item.id, {
+                  roleValue: data.roleValue,
+                  role: roleLabel(data.roleValue),
+                  facultyId: data.facultyId || null,
+                  departmentId: data.departmentId || null,
+                  programmeId: data.programmeId || null,
+                  academicLevelId: data.academicLevelId || null,
+                  permissions: data.permissions,
+                });
+                if (ok) {
+                  toast('Changes saved');
+                  setModal(null);
+                }
                 return;
               }
-              const created = { ...data, status: 'Active', lastActive: null, createdAt: new Date().toISOString() };
-              admins.add(created);
-              setModal({ success: created });
+              const created = await admins.add(data);
+              if (created) setModal({ success: { ...created, tempPassword: data.password } });
             }}
           />
       )}
@@ -107,14 +104,7 @@ export default function Users() {
         <DeactivateAdminDialog
           item={deactivating}
           onClose={() => setDeactivating(null)}
-          onConfirm={(reason) => deactivate(deactivating, reason)}
-        />
-      )}
-      {suspending && (
-        <SuspendAdminDialog
-          item={suspending}
-          onClose={() => setSuspending(null)}
-          onConfirm={() => suspend(suspending)}
+          onConfirm={() => deactivate(deactivating)}
         />
       )}
     </div>

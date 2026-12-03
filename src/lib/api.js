@@ -14,7 +14,11 @@ export const setAuth = (auth) => {
   localStorage.setItem(TOKEN_KEY, auth.accessToken || auth.token || '')
   if (auth.refreshToken) localStorage.setItem(REFRESH_KEY, auth.refreshToken)
 }
+const MUST_KEY = 'cu-school-must-change'
+export const needsPasswordChange = () => localStorage.getItem(MUST_KEY) === '1'
+export const setNeedsPasswordChange = (on) => (on ? localStorage.setItem(MUST_KEY, '1') : localStorage.removeItem(MUST_KEY))
 export const clearAuth = () => {
+  localStorage.removeItem(MUST_KEY)
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(REFRESH_KEY)
   localStorage.removeItem(PROFILE_KEY)
@@ -141,6 +145,7 @@ export const emergencyApi = {
 // Contract §17: LeadSchoolAdmin manages delegated admins inside their institution.
 export const adminsApi = {
   list: (institutionId) => api(`/api/v1/admin/administrators?institutionId=${institutionId}`),
+  get: (id) => api(`/api/v1/admin/administrators/${id}`),
   create: (b) => api('/api/v1/admin/administrators', { method: 'POST', body: b }),
   update: (id, b) => api(`/api/v1/admin/administrators/${id}`, { method: 'PATCH', body: b }),
 };

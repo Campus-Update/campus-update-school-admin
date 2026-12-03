@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Icon } from './Icons.jsx';
+import Dropdown from './Dropdown.jsx';
 import { STATUSES } from '../data/metrics.js';
 
 function Wrap({ id, label, error, hint, full, children }) {
@@ -30,17 +31,11 @@ export function TextField({ label, value, onChange, error, hint, disabled, lock,
   );
 }
 
-export function SelectField({ label, value, onChange, options, error, full, placeholder }) {
+export function SelectField({ label, value, onChange, options, error, full, placeholder, disabled }) {
   const id = useId();
   return (
     <Wrap id={id} label={label} error={error} full={full}>
-      <div className={'inp sel' + (error ? ' bad' : '')}>
-        <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? id + '-d' : undefined}>
-          {placeholder && <option value="">{placeholder}</option>}
-          {options.map((o) => <option key={o} value={o}>{o}</option>)}
-        </select>
-        <Icon n="down" s={16} w={1.8} c="#6b7280" />
-      </div>
+      <Dropdown id={id} value={value} options={options} onChange={onChange} placeholder={placeholder || 'Select'} disabled={disabled} error={!!error} describedBy={error ? id + '-d' : undefined} />
     </Wrap>
   );
 }

@@ -5,12 +5,16 @@ import {
   DEFAULT_INSTITUTION, DEFAULT_PREFS, DEFAULT_PROFILE,
   makeAdmins, makeAlerts,
 } from '../data/seed.js';
-import { authApi, calendarApi, contentApi, departmentsApi, mediaApi, schoolsApi } from '../../lib/api.js';
+import { adminsApi, authApi, calendarApi, contentApi, departmentsApi, getProfile, mediaApi, schoolsApi } from '../../lib/api.js';
+import { AUDIENCES } from '../data/metrics.js';
+import { buildAcademicIndex, findRole, meFromProfile, permissionsFromApi, roleLabel, scopeAudienceOptions, scopeBody, scopeLabel } from '../lib/roles.js';
 
 const Ctx = createContext(null);
 export const useData = () => useContext(Ctx);
 
 const STATUS_TO_API = { Live: 'PendingApproval', Draft: 'Draft', Scheduled: 'Draft', Pending: 'PendingApproval', Rejected: 'Rejected' };
+// A post goes straight to Published only for admins who may publish; everyone else needs approval.
+const toApiStatus = (s, canPublish) => (s === 'Live' ? (canPublish ? 'Published' : 'PendingApproval') : STATUS_TO_API[s] || s);
 // Contract §4: Published→Live, PendingApproval→Pending; Archived rows are hidden (delete = archive).
 const STATUS_FROM_API = (s) => (s === 'Published' ? 'Live' : s === 'PendingApproval' ? 'Pending' : s);
 const calendarFromApi = (c) => ({
@@ -93,7 +97,34 @@ function useLocalCollection(key, seed) {
   );
 }
 
-const ROLE_LABEL = { LeadSchoolAdmin: 'Institution administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', SchoolAdmin: 'Institution administrator', InstitutionAdmin: 'Institution administrator', Staff: 'Staff', SuperAdmin: 'Platform administrator' };
+// One administrator from GET /admin/administrators, shaped for the screens.
+const adminFromApi = (a) => {
+  const def = findRole(a.role);
+  const roleValue = def?.value ?? String(a.role ?? '');
+  const firstName = a.firstName || '';
+  const lastName = a.lastName || '';
+  return {
+    id: a.id ?? a.userId,
+    firstName,
+    lastName,
+    name: a.fullName || a.name || `${firstName} ${lastName}`.trim() || a.email || '—',
+    email: a.email || '',
+    roleValue,
+    role: def?.label || roleLabel(a.role),
+    facultyId: a.facultyId || null,
+    departmentId: a.departmentId || null,
+    programmeId: a.programmeId || null,
+    academicLevelId: a.academicLevelId || null,
+    facultyName: a.facultyName,
+    departmentName: a.departmentName,
+    programmeName: a.programmeName,
+    academicLevelName: a.academicLevelName || a.levelName,
+    permissions: permissionsFromApi(a.permissions, roleValue),
+    status: a.isActive === false ? 'Deactivated' : 'Active',
+    lastActive: a.lastLoginAt || a.lastActiveAt || null,
+    createdAt: a.createdAt || null,
+  };
+};
 
 export function DataProvider({ children }) {
   const [items, setItems] = useState([]);
@@ -102,7 +133,15 @@ export function DataProvider({ children }) {
   const audienceRef = useRef([]);
   const [calendarRows, setCalendarRows] = useState([]);
   const [calendarError, setCalendarError] = useState(false);
-  const admins = useLocalCollection('admins', makeAdmins);
+  const [adminRows, setAdminRows] = useState([]);
+  const [adminsError, setAdminsError] = useState('');
+  const [me, setMe] = useState(() => meFromProfile(getProfile()));
+  const canPublishRef = useRef(false);
+  canPublishRef.current = !!me.permissions.canPublish;
+  const can = useCallback((key) => !!me.permissions[key], [me]);
+  const [sampleAdmins, setSampleAdmins] = useState(() => makeAdmins().map((a) => ({ ...adminFromApi(a), sample: true })));
+  const [academicDepts, setAcademicDepts] = useState([]);
+  const academicIndex = useMemo(() => buildAcademicIndex(academicDepts), [academicDepts]);
   const alerts = useLocalCollection('alerts', makeAlerts);
   const [profile, setProfileState] = usePersistentState('profile', DEFAULT_PROFILE);
   const [institution, setInstitution] = usePersistentState('institution', DEFAULT_INSTITUTION);
@@ -127,17 +166,37 @@ export function DataProvider({ children }) {
       .catch((e) => setContentError(e.message));
   }, []);
 
+  const loadAdmins = useCallback((id) => {
+    const institutionId = id || acadRef.current.institutionId;
+    if (!institutionId) return;
+    adminsApi
+      .list(institutionId)
+      .then((res) => {
+        const list = Array.isArray(res) ? res : res?.items || [];
+        setAdminRows(list.map(adminFromApi));
+        setAdminsError('');
+      })
+      .catch((e) => setAdminsError(e.message));
+  }, []);
+
   useEffect(() => {
     loadContent();
     authApi
       .profile()
       .then((p) => {
+        setMe(meFromProfile(p));
+        // If the server lets this person read their own record, use their exact permissions.
+        if (p.id) {
+          adminsApi.get(p.id)
+            .then((a) => { if (a && a.permissions) setMe((m) => ({ ...m, permissions: permissionsFromApi(a.permissions, m.roleValue) })); })
+            .catch(() => {});
+        }
         setProfileState((prev) => ({
           ...prev,
           first: p.firstName || prev.first,
           last: p.lastName || prev.last,
           email: p.email || prev.email,
-          role: ROLE_LABEL[p.role] || prev.role,
+          role: roleLabel(p.role) || prev.role,
           institutionId: p.institutionId || prev.institutionId,
         }));
         acadRef.current = {
@@ -145,6 +204,7 @@ export function DataProvider({ children }) {
           eventsEnabled: p.eventsEnabled,
           advertisementsEnabled: p.advertisementsEnabled,
         };
+        if (p.institutionId) loadAdmins(p.institutionId);
         // Real academic tree → flat audience options (faculties → departments → programmes → levels).
         departmentsApi
           .list()
@@ -161,6 +221,7 @@ export function DataProvider({ children }) {
             });
             const uniq = opts.filter((o, i) => opts.findIndex((x) => x.label === o.label) === i);
             setAudienceOptions(uniq);
+            setAcademicDepts(Array.isArray(depts) ? depts : []);
             audienceRef.current = uniq;
           })
           .catch((e) => toast(`Audience options failed to load: ${e.message}`));
@@ -234,6 +295,61 @@ export function DataProvider({ children }) {
     [setPrefsState, toast],
   );
 
+  // Administrators live on the server. Adds and edits are saved there, then the list is reloaded.
+  const admins = useMemo(
+    () => ({
+      // Real administrators first, then the sample ones, which always stay.
+      sample: sampleAdmins.length > 0,
+      rows: [...adminRows, ...sampleAdmins].map((a) => ({ ...a, scope: scopeLabel(a, academicIndex) })),
+      error: adminsError,
+      add: async (d) => {
+        const institutionId = acadRef.current.institutionId;
+        if (!institutionId) { toast('Your account is not linked to a school.'); return null; }
+        const scope = scopeBody(d);
+        try {
+          const created = await adminsApi.create({
+            email: d.email, password: d.password, firstName: d.firstName, lastName: d.lastName,
+            institutionId, role: d.roleValue, ...scope, permissions: d.permissions,
+          });
+          const row = adminFromApi({
+            firstName: d.firstName, lastName: d.lastName, email: d.email, role: d.roleValue,
+            ...scope, permissions: d.permissions, isActive: true, createdAt: new Date().toISOString(),
+            ...(created && typeof created === 'object' ? created : {}),
+          });
+          loadAdmins();
+          return { ...row, scope: scopeLabel(row, academicIndex) };
+        } catch (e) {
+          toast(`Could not add administrator: ${e.message}`);
+          return null;
+        }
+      },
+      update: async (id, patch) => {
+        const prev = [...adminRows, ...sampleAdmins].find((a) => a.id === id);
+        if (!prev) return false;
+        if (prev.sample) {
+          // Sample rows are for show: change them on this screen only.
+          setSampleAdmins((rows) => rows.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+          return true;
+        }
+        const next = { ...prev, ...patch };
+        try {
+          await adminsApi.update(id, {
+            role: next.roleValue,
+            isActive: next.status === 'Active',
+            ...scopeBody(next),
+            permissions: next.permissions,
+          });
+          loadAdmins();
+          return true;
+        } catch (e) {
+          toast(`Could not save changes: ${e.message}`);
+          return false;
+        }
+      },
+    }),
+    [adminRows, sampleAdmins, adminsError, academicIndex, toast, loadAdmins],
+  );
+
   const content = useMemo(
     () => ({
       rows: items.filter((r) => r.type !== 'Advertisement' && r.status !== 'Archived'),
@@ -247,7 +363,7 @@ export function DataProvider({ children }) {
               form.append('file', r.imageFile);
               await mediaApi.content(created.id, form).catch((e) => toast(`Alert saved, but image upload failed: ${e.message}`));
             }
-            const requestedStatus = STATUS_TO_API[r.status] || 'Draft';
+            const requestedStatus = toApiStatus(r.status, canPublishRef.current) || 'Draft';
             const applyStatus = requestedStatus === 'Draft'
               ? Promise.resolve()
               : contentApi.setStatus(created.id, requestedStatus);
@@ -274,13 +390,24 @@ export function DataProvider({ children }) {
             }
             return updated;
           })
-          .then(() => (patch.status && patch.status !== prev?.status ? contentApi.setStatus(id, STATUS_TO_API[patch.status] || patch.status) : null))
+          .then(() => (patch.status && patch.status !== prev?.status ? contentApi.setStatus(id, toApiStatus(patch.status, canPublishRef.current)) : null))
           .then(() => true)
           .catch((e) => {
             toast(`Save failed: ${e.message}`);
             loadContent(); // revert optimistic row to server truth
             return false;
           });
+      },
+      approve: async (id) => {
+        try {
+          await contentApi.setStatus(id, 'Published');
+          loadContent();
+          toast('Approved and published.');
+          return true;
+        } catch (e) {
+          toast(`Approve failed: ${e.message}`);
+          return false;
+        }
       },
       remove: (id) =>
         contentApi
@@ -297,10 +424,26 @@ export function DataProvider({ children }) {
       error: contentError,
       add: (r) => content.add({ ...r, type: 'Event' }),
       update: (id, patch) => content.update(id, patch),
+      approve: (id) => content.approve(id),
       remove: (id) => content.remove(id),
     }),
     [items, content, contentError],
   );
+
+  // Submit a calendar entry; publish it right away when this person is allowed to.
+  const submitAndMaybePublish = async (id, saved) => {
+    await calendarApi.submit(id);
+    let next = { ...saved, status: 'Submitted' };
+    if (canPublishRef.current) {
+      try {
+        const pub = await calendarApi.publish(id);
+        next = pub && pub.id ? pub : { ...next, status: 'Published' };
+      } catch {
+        toast('Submitted for approval. Publishing directly was not allowed.');
+      }
+    }
+    return next;
+  };
 
   const calendar = useMemo(
     () => ({
@@ -314,12 +457,9 @@ export function DataProvider({ children }) {
         try {
           // Contract update: schools create Draft then submit for approval (direct publish = 400).
           let saved = await calendarApi.create({ institutionId, title: r.title, academicSession: r.category || 'General', imageUrl: '', publishedAt, isOfficial: false, status: 'Draft' });
-          if (submitting) {
-            await calendarApi.submit(saved.id);
-            saved = { ...saved, status: 'Submitted' };
-          }
+          if (submitting) saved = await submitAndMaybePublish(saved.id, saved);
           setCalendarRows((rows) => [calendarFromApi(saved), ...rows]);
-          return true;
+          return calendarFromApi(saved).status;
         } catch (e) { toast(`Calendar save failed: ${e.message}`); return false; }
       },
       update: async (id, patch) => {
@@ -338,23 +478,29 @@ export function DataProvider({ children }) {
         };
         try {
           let saved = await calendarApi.update(id, body);
-          if (row.status === 'Draft' && submitting) {
-            await calendarApi.submit(id);
-            saved = { ...saved, status: 'Submitted' };
-          }
+          if (row.status === 'Draft' && submitting) saved = await submitAndMaybePublish(id, saved);
           setCalendarRows((rows) => rows.map((x) => x.id === id ? calendarFromApi(saved) : x));
-          return true;
+          return calendarFromApi(saved).status;
         } catch (e) { toast(`Calendar save failed: ${e.message}`); return false; }
       },
       submitRow: async (id) => {
         const row = calendarRows.find((x) => x.id === id);
         if (!row) return false;
         try {
-          await calendarApi.submit(id);
-          setCalendarRows((rows) => rows.map((x) => (x.id === id ? { ...x, status: 'Pending' } : x)));
-          toast('Calendar submitted for approval.');
+          const out = await submitAndMaybePublish(id, row);
+          const live = out.status === 'Published';
+          setCalendarRows((rows) => rows.map((x) => (x.id === id ? { ...x, status: live ? 'Live' : 'Pending' } : x)));
+          toast(live ? 'Calendar published.' : 'Calendar submitted for approval.');
           return true;
         } catch (e) { toast(`Submit failed: ${e.message}`); return false; }
+      },
+      approve: async (id) => {
+        try {
+          await calendarApi.publish(id);
+          setCalendarRows((rows) => rows.map((x) => (x.id === id ? { ...x, status: 'Live' } : x)));
+          toast('Calendar approved and published.');
+          return true;
+        } catch (e) { toast(`Approve failed: ${e.message}`); return false; }
       },
       unpublish: async (id) => {
         try {
@@ -382,8 +528,16 @@ export function DataProvider({ children }) {
     [calendarRows, calendarError, toast],
   );
 
+  // Only the audiences this person is allowed to post to.
+  const scopedAudience = useMemo(() => scopeAudienceOptions(audienceOptions, me), [audienceOptions, me]);
+  const audienceLabels = useMemo(
+    () => (scopedAudience.length ? scopedAudience.map((o) => o.label) : me.roleValue === 'LeadSchoolAdmin' ? AUDIENCES : []),
+    [scopedAudience, me],
+  );
+
   const value = {
-    content, events, calendar, admins, alerts, audienceOptions,
+    me, can, audienceLabels, loadContent,
+    content, events, calendar, admins, alerts, audienceOptions: scopedAudience, academic: academicIndex,
     profile, setProfile, institution, setInstitution, prefs, setPrefs,
     toast, toastMsg,
   };

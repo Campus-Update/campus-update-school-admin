@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { FormModal, Modal } from './Modal.jsx';
+import { Icon } from './Icons.jsx';
 import { AreaField, CheckField, SelectField, StatusField, TextField } from './Fields.jsx';
-import { AUDIENCES, CATEGORIES, CONTENT_TYPES, PRIORITIES, ROLES } from '../data/metrics.js';
+import { AUDIENCES, CATEGORIES, CONTENT_TYPES, PRIORITIES } from '../data/metrics.js';
+import { NO_PERMISSIONS, PERMISSIONS, allowedRoleOptions, defaultPermissions, findRole } from '../lib/roles.js';
 import { isEmail } from '../lib/format.js';
 
 const focusFirstError = () =>
@@ -113,62 +115,165 @@ export function CalendarModal({ item, onClose, onSave }) {
 }
 
 /* ---------- Administrators ---------- */
-export function AdminModal({ item, existing, institutionName, onClose, onSave }) {
+function PermissionSwitch({ on, label, onChange }) {
+  return <button type="button" className={'sw' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
+}
+
+export function AdminModal({ item, existing, institutionName, academic, me, onClose, onSave }) {
   const editing = !!item;
-  const [firstName = '', ...lastNameParts] = (item?.name || '').split(/\s+/);
+  const [busy, setBusy] = useState(false);
+  const none = { faculties: [], departments: [], programmes: [], levels: [] };
+  const idx = academic || none;
   const { v, set, errors, submit } = useFormState(
     item ? {
-      firstName,
-      lastName: lastNameParts.join(' '),
+      firstName: item.firstName || item.name,
+      lastName: item.lastName || '',
       email: item.email,
-      role: item.role,
-      scope: item.scope,
-      status: item.status,
-      lastActive: item.lastActive,
-    } : { firstName: '', lastName: '', email: '', role: '', scope: '', status: 'Active', lastActive: null },
-    (s) => clean({
-      firstName: s.firstName.trim().length < 1 ? 'Enter the administrator’s first name.' : undefined,
-      lastName: s.lastName.trim().length < 1 ? 'Enter the administrator’s last name.' : undefined,
-      email: !isEmail(s.email.trim())
-        ? 'Enter a valid email address.'
-        : existing.some((a) => a.id !== item?.id && a.email.toLowerCase() === s.email.trim().toLowerCase())
-          ? 'An administrator with this email already exists.'
-          : undefined,
-      role: !s.role ? 'Select an administrator role.' : undefined,
-    }),
-    (s) => onSave({
-      name: `${s.firstName.trim()} ${s.lastName.trim()}`,
-      email: s.email.trim(),
-      role: s.role,
-      scope: s.scope.trim(),
-      status: s.status,
-      lastActive: s.lastActive,
-    }),
+      password: '',
+      roleValue: item.roleValue,
+      facultyId: item.facultyId || '',
+      departmentId: item.departmentId || '',
+      programmeId: item.programmeId || '',
+      academicLevelId: item.academicLevelId || '',
+      permissions: { ...item.permissions },
+    } : {
+      firstName: '', lastName: '', email: '', password: '', roleValue: '',
+      facultyId: '', departmentId: '', programmeId: '', academicLevelId: '',
+      permissions: { ...NO_PERMISSIONS },
+    },
+    (s) => {
+      const level = findRole(s.roleValue)?.level;
+      return clean({
+        firstName: !editing && s.firstName.trim().length < 1 ? 'Enter the administrator’s first name.' : undefined,
+        lastName: !editing && s.lastName.trim().length < 1 ? 'Enter the administrator’s last name.' : undefined,
+        email: editing ? undefined : !isEmail(s.email.trim())
+          ? 'Enter a valid email address.'
+          : existing.some((a) => a.id !== item?.id && a.email.toLowerCase() === s.email.trim().toLowerCase())
+            ? 'An administrator with this email already exists.'
+            : undefined,
+        password: !editing && s.password.length < 12 ? 'Use at least 12 characters.' : undefined,
+        roleValue: !s.roleValue ? 'Select an administrator role.' : undefined,
+        facultyId: level && level !== 'school' && !s.facultyId ? 'Select a faculty.' : undefined,
+        departmentId: (level === 'department' || level === 'level') && !s.departmentId ? 'Select a department.' : undefined,
+        programmeId: level === 'level' && !s.programmeId ? 'Select a programme.' : undefined,
+        academicLevelId: level === 'level' && !s.academicLevelId ? 'Select a level.' : undefined,
+      });
+    },
+    async (s) => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        await onSave({
+          firstName: s.firstName.trim(),
+          lastName: s.lastName.trim(),
+          email: s.email.trim(),
+          password: s.password,
+          roleValue: s.roleValue,
+          facultyId: s.facultyId,
+          departmentId: s.departmentId,
+          programmeId: s.programmeId,
+          academicLevelId: s.academicLevelId,
+          permissions: s.permissions,
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
   );
+
+  const level = findRole(v.roleValue)?.level;
+  const chooseRole = (roleValue) => set({
+    roleValue, facultyId: me?.facultyId || '', departmentId: me?.departmentId || '', programmeId: '', academicLevelId: '',
+    permissions: roleValue ? defaultPermissions(roleValue) : { ...NO_PERMISSIONS },
+  });
+  const opts = (list) => list.map((x) => ({ value: x.id, label: x.name }));
+
   return (
-    <FormModal title={editing ? 'Edit Administrator' : 'Add administrator'} onClose={onClose} onSubmit={submit} submitLabel={editing ? 'Save Changes' : 'Add administrator'} size={editing ? 'admin-edit' : 'admin'}>
+    <FormModal title={editing ? 'Edit Administrator' : 'Add administrator'} onClose={onClose} onSubmit={submit} submitLabel={busy ? 'Saving…' : editing ? 'Save Changes' : 'Add administrator'} size="admin-edit">
       <p className="admin-modal-subtitle">
-        {editing ? 'Update administrator details' : `They can publish only for ${institutionName}.`}
+        {editing ? 'Change the role, area and permissions for this administrator.' : `They can publish only for ${institutionName}, inside the area you choose.`}
       </p>
       <div className="grid2 admin-form-grid">
-        <TextField label="Full name *" value={v.firstName} placeholder="e.g. Aisha" autoComplete="given-name" onChange={(x) => set({ firstName: x })} error={errors.firstName} />
-        <TextField label="Last Name *" value={v.lastName} placeholder="e.g. Bello" autoComplete="family-name" onChange={(x) => set({ lastName: x })} error={errors.lastName} />
-        <TextField label="Email Address *" type="email" full value={v.email} placeholder="Enter email address" onChange={(x) => set({ email: x })} error={errors.email} autoComplete="off" />
-        <SelectField label="Role *" full value={v.role} options={ROLES} placeholder="Select a role" onChange={(x) => set({ role: x })} error={errors.role} />
-        <TextField label="Scope" full value={v.scope} placeholder="e.g FOCIT" onChange={(x) => set({ scope: x })} hint="What this administrator is allowed to publish, and to whom." />
+        <TextField label="First name *" value={v.firstName} placeholder="e.g. Aisha" autoComplete="given-name" disabled={editing} onChange={(x) => set({ firstName: x })} error={errors.firstName} />
+        <TextField label="Last name *" value={v.lastName} placeholder="e.g. Bello" autoComplete="family-name" disabled={editing} onChange={(x) => set({ lastName: x })} error={errors.lastName} />
+        <TextField label="Email Address *" type="email" full value={v.email} placeholder="Enter email address" disabled={editing} onChange={(x) => set({ email: x })} error={errors.email} autoComplete="off" />
+        {!editing && (
+          <TextField label="Temporary password *" type="password" full value={v.password} placeholder="At least 12 characters" onChange={(x) => set({ password: x })} error={errors.password} autoComplete="new-password" hint="Share this with them securely. They can change it after signing in." />
+        )}
+        <SelectField label="Role *" full value={v.roleValue} options={allowedRoleOptions(me)} placeholder="Select a role" onChange={chooseRole} error={errors.roleValue} />
+        {level && <p className="role-blurb full">{findRole(v.roleValue).blurb}</p>}
+        {level && level !== 'school' && (
+          <SelectField label="Faculty *" full value={v.facultyId} options={opts(idx.faculties.filter((f) => !me?.facultyId || f.id === me.facultyId))} placeholder="Select a faculty"
+            onChange={(x) => set({ facultyId: x, departmentId: '', programmeId: '', academicLevelId: '' })} error={errors.facultyId} />
+        )}
+        {(level === 'department' || level === 'level') && (
+          <SelectField label="Department *" full value={v.departmentId} options={opts(idx.departments.filter((d) => d.facultyId === v.facultyId && (!me?.departmentId || d.id === me.departmentId)))} placeholder="Select a department" disabled={!v.facultyId}
+            onChange={(x) => set({ departmentId: x, programmeId: '', academicLevelId: '' })} error={errors.departmentId} />
+        )}
+        {level === 'level' && (
+          <>
+            <SelectField label="Programme *" value={v.programmeId} options={opts(idx.programmes.filter((p) => p.departmentId === v.departmentId))} placeholder="Select a programme" disabled={!v.departmentId}
+              onChange={(x) => set({ programmeId: x, academicLevelId: '' })} error={errors.programmeId} />
+            <SelectField label="Level *" value={v.academicLevelId} options={opts(idx.levels.filter((l) => l.programmeId === v.programmeId))} placeholder="Select a level" disabled={!v.programmeId}
+              onChange={(x) => set({ academicLevelId: x })} error={errors.academicLevelId} />
+          </>
+        )}
+        {level && (
+          <div className="fld full perm-box">
+            <p className="perm-title">What can they do?</p>
+            <p className="hint">These start from the role’s usual settings. Change any switch. Everything applies only inside their area.</p>
+            <div className="perm-list">
+              {PERMISSIONS.map((p) => (
+                <div className="perm-row" key={p.key}>
+                  <div><b>{p.label}</b><small>{p.hint}</small></div>
+                  <PermissionSwitch on={!!v.permissions[p.key]} label={p.label} onChange={(on) => set({ permissions: { ...v.permissions, [p.key]: on } })} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </FormModal>
   );
 }
 
-export function AdminSuccessModal({ item, onClose }) {
+function inviteMessage(item, institutionName) {
+  const url = `${window.location.origin}/`;
+  const subject = `You have been invited to Campus Update (${institutionName})`;
+  const body = [
+    `Hello ${item.firstName || item.name},`,
+    '',
+    `You have been added as ${item.role} for ${institutionName} on Campus Update.`,
+    '',
+    `Sign in here: ${url}`,
+    `Email: ${item.email}`,
+    `Temporary password: ${item.tempPassword}`,
+    '',
+    'For your security, please choose your own password as soon as you sign in. Do not share this password with anyone.',
+  ].join('\n');
+  return { subject, body };
+}
+
+export function AdminSuccessModal({ item, institutionName, onClose }) {
+  const [copied, setCopied] = useState(false);
+  const invite = item.tempPassword ? inviteMessage(item, institutionName) : null;
+  const mailto = invite ? `mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(invite.subject)}&body=${encodeURIComponent(invite.body)}` : '';
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${invite.subject}\n\n${invite.body}`);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  const created = new Date(item.createdAt || Date.now());
   const addedOn = new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(item.createdAt));
+  }).format(Number.isNaN(created.getTime()) ? new Date() : created);
 
   return (
     <Modal title="Administrator Added Successfully" onClose={onClose} size="admin-success" hideHeader>
@@ -176,12 +281,23 @@ export function AdminSuccessModal({ item, onClose }) {
         <div className="admin-success-mark"><Icon n="check" s={44} w={2.5} /></div>
         <h2>Administrator Added Successfully</h2>
         <p className="admin-success-copy">
-          {item.name} has been added to this device’s administrator list. Invitation email delivery isn’t available in this build.
+          {item.name} has been added. Send them the invitation below so they can sign in with the temporary password and then choose their own.
         </p>
+        {invite && (
+          <div className="invite-box">
+            <p className="invite-title">Send the invitation</p>
+            <p className="invite-text">It has the sign-in link, their email and the temporary password.</p>
+            <div className="invite-actions">
+              <a className="btn btn-primary" href={mailto} style={{ textDecoration: 'none' }}>Send by email</a>
+              <button type="button" className="btn btn-line" onClick={copy}>{copied ? 'Copied' : 'Copy message'}</button>
+            </div>
+          </div>
+        )}
         <dl className="admin-success-details">
           <div><dt>Name</dt><dd>{item.name}</dd></div>
           <div><dt>Email</dt><dd>{item.email}</dd></div>
-          <div><dt>Role</dt><dd>{item.role.replace(/\b\w/g, (letter) => letter.toUpperCase())}</dd></div>
+          <div><dt>Role</dt><dd>{item.role}</dd></div>
+          <div><dt>Area</dt><dd>{item.scope}</dd></div>
           <div><dt>Status</dt><dd className="admin-success-active">{item.status}</dd></div>
           <div><dt>Added on</dt><dd>{addedOn}</dd></div>
         </dl>

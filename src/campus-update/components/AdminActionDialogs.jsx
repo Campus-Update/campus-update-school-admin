@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Icon } from './Icons.jsx';
 import { Modal } from './Modal.jsx';
+import { permissionSummary } from '../lib/roles.js';
 
 const displayDate = (value) => {
   if (!value) return '—';
@@ -20,7 +21,8 @@ function AdminDetails({ item }) {
     ['Name', item.name],
     ['Email', item.email],
     ['Role', item.role],
-    ['Scope', item.scope],
+    ['Area', item.scope],
+    ['Permissions', permissionSummary(item.permissions)],
     ['Status', item.status],
     ['Added on', displayDate(item.createdAt)],
     ...(item.deactivationReason ? [['Deactivation reason', item.deactivationReason]] : []),

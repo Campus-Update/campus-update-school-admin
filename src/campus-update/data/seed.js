@@ -54,19 +54,24 @@ export const makeCalendar = () => [
   { id: 5, date: '2026-10-01', title: 'Independence Day', category: 'Public Holiday', status: 'Live', scheduledFor: null },
 ];
 
+// Sample administrators, shown only while the server has none yet.
+const sa = (id, name, email, roleValue, area, lastActiveAt, isActive = true) => ({
+  id: `sample-${id}`, name, email, role: roleValue, isActive, lastActiveAt, ...area,
+});
 export const makeAdmins = () => [
-  { id: 1, name: 'Dr. O. Eboreime', email: 'o.eboreime@uniosun.example', role: 'Faculty administrator', scope: 'FOCIT · news, events, announcements', status: 'Active', lastActive: min(59) },
-  { id: 2, name: 'M. Athar', email: 'm.athar@uniosun.example', role: 'Department administrator', scope: 'Computer Science · announcements only', status: 'Active', lastActive: hrs(1) },
-  { id: 3, name: 'Registrar’s Office', email: 'registrar@uniosun.example', role: 'Institution administrator', scope: 'Full publishing rights, institution-wide', status: 'Active', lastActive: hrs(2) },
-  { id: 4, name: 'Examinations Office', email: 'exams@uniosun.example', role: 'Department administrator', scope: 'FOCIT · announcements and calendar', status: 'Active', lastActive: min(70) },
-  { id: 5, name: 'Prof. K. Adeyemi', email: 'k.adeyemi@uniosun.example', role: 'Institution administrator', scope: 'Full publishing rights, institution-wide', status: 'Active', lastActive: days(12) },
-  { id: 6, name: 'T. Ojo', email: 't.ojo@uniosun.example', role: 'Department administrator', scope: 'Technology · news and announcements', status: 'Active', lastActive: days(52) },
-  { id: 7, name: 'Mrs. B. Salami', email: 'b.salami@uniosun.example', role: 'Faculty administrator', scope: 'Science · news and events', status: 'Active', lastActive: days(3) },
-  { id: 8, name: 'ICT Unit', email: 'ict@uniosun.example', role: 'Department administrator', scope: 'ICT · announcements only', status: 'Active', lastActive: hrs(5) },
-  { id: 9, name: 'Student Affairs Office', email: 'studentaffairs@uniosun.example', role: 'Department administrator', scope: 'Student Affairs · news, events, announcements', status: 'Active', lastActive: days(1) },
-  { id: 10, name: 'Dr. A. Fagbemi', email: 'a.fagbemi@uniosun.example', role: 'Faculty administrator', scope: 'Engineering · news, events, announcements', status: 'Suspended', lastActive: days(64) },
-  { id: 11, name: 'Mr. C. Nwosu', email: 'c.nwosu@uniosun.example', role: 'Department administrator', scope: 'Mathematics · announcements and calendar', status: 'Active', lastActive: days(9) },
-  { id: 12, name: 'Library Services', email: 'library@uniosun.example', role: 'Department administrator', scope: 'Library · news and announcements', status: 'Active', lastActive: hrs(3) },
+  sa(1, 'Dr. O. Eboreime', 'o.eboreime@uniosun.example', 'FacultyAdmin', { facultyName: 'FOCIT' }, min(59)),
+  sa(2, 'M. Athar', 'm.athar@uniosun.example', 'DepartmentAdmin', { departmentName: 'Computer Science' }, hrs(1)),
+  sa(3, 'Registrar’s Office', 'registrar@uniosun.example', 'LeadSchoolAdmin', {}, hrs(2)),
+  sa(4, 'Examinations Office', 'exams@uniosun.example', 'DepartmentAdmin', { departmentName: 'Examinations' }, min(70)),
+  sa(5, 'Prof. K. Adeyemi', 'k.adeyemi@uniosun.example', 'LeadSchoolAdmin', {}, days(12)),
+  sa(6, 'T. Ojo', 't.ojo@uniosun.example', 'DepartmentAdmin', { departmentName: 'Technology' }, days(52)),
+  sa(7, 'Mrs. B. Salami', 'b.salami@uniosun.example', 'FacultyAdmin', { facultyName: 'Science' }, days(3)),
+  sa(8, 'ICT Unit', 'ict@uniosun.example', 'DepartmentAdmin', { departmentName: 'ICT' }, hrs(5)),
+  sa(9, 'Student Affairs Office', 'studentaffairs@uniosun.example', 'DepartmentAdmin', { departmentName: 'Student Affairs' }, hrs(8)),
+  sa(10, 'Dr. A. Fagbemi', 'a.fagbemi@uniosun.example', 'FacultyAdmin', { facultyName: 'Engineering' }, days(64), false),
+  sa(11, 'Mr. C. Nwosu', 'c.nwosu@uniosun.example', 'DepartmentAdmin', { departmentName: 'Mathematics' }, days(9)),
+  sa(12, 'Library Services', 'library@uniosun.example', 'DepartmentAdmin', { departmentName: 'Library' }, hrs(3)),
+  sa(13, 'Tunde Bello', 'tunde.bello@uniosun.example', 'CourseRep', { programmeName: 'Computer Science', academicLevelName: '200L' }, hrs(6)),
 ];
 
 export const makeAlerts = () => [
@@ -78,7 +83,7 @@ export const DEFAULT_PROFILE = {
   last: 'Doe',
   phone: '+234 801 234 5678',
   email: 'john.doe@uniosun.example',
-  role: 'Faculty administrator',
+  role: 'Lead School Admin',
   permission: 'Super admin',
   department: 'Administration',
   photo: null,
