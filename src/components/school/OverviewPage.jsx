@@ -137,13 +137,14 @@ export default function OverviewPage({ onNavigate, onLogout }) {
     statsApi.weeklyActiveStudents().then((r) => { if (live && r) setWeeklyActive(r.activeStudentCount ?? null); }).catch(() => {});
     return () => { live = false; };
   }, []);
-  const { content, events, institution, toast } = useData()
+  const { content, events, institution, toast, can, loadContent } = useData()
 
   // Emergency broadcast = urgent Announcement submitted for approval (contract §4) + image via /media/content.
   const broadcast = async (a) => {
     // Contract §17: instant published Urgent Announcement to all active students + staff.
     await emergencyApi.send({ title: a.title, body: a.message, summary: null });
     toast('Emergency alert published to all active students and staff.');
+    loadContent?.();
   };
   const urgentAlert = content.rows.find((r) => r.priority === 'Urgent');
   const ACTIVITY = content.rows.slice(0, 5).map((r) => ({
@@ -179,14 +180,16 @@ export default function OverviewPage({ onNavigate, onLogout }) {
                 <h2 className="text-xl font-medium leading-[26px] text-[#17171B] md:text-2xl">Good morning, John.</h2>
                 <p className="text-sm leading-[17px] text-[#6E6E73]">Here's what is happening across Campus Update today.</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setBroadcastOpen(true)}
-                className="flex h-[50px] w-full shrink-0 items-center justify-center gap-3 rounded-[10px] bg-gradient-to-b from-[#C4271C] to-[#7E150C] px-6 text-sm font-semibold leading-4 text-white hover:opacity-95 md:w-auto"
-              >
-                <MegaphoneIcon className="h-5 w-5" stroke="#fff" />
-                Broadcast Emergency Alert
-              </button>
+              {can('canBroadcastEmergency') && (
+                <button
+                  type="button"
+                  onClick={() => setBroadcastOpen(true)}
+                  className="flex h-[50px] w-full shrink-0 items-center justify-center gap-3 rounded-[10px] bg-gradient-to-b from-[#C4271C] to-[#7E150C] px-6 text-sm font-semibold leading-4 text-white hover:opacity-95 md:w-auto"
+                >
+                  <MegaphoneIcon className="h-5 w-5" stroke="#fff" />
+                  Broadcast Emergency Alert
+                </button>
+              )}
             </div>
           </div>
 
@@ -322,7 +325,7 @@ export default function OverviewPage({ onNavigate, onLogout }) {
           </section>
         </main>
       </div>
-      {broadcastOpen && (
+      {broadcastOpen && can('canBroadcastEmergency') && (
         <EmergencyBroadcastDialog
           institutionName={institution.name}
           onClose={() => setBroadcastOpen(false)}

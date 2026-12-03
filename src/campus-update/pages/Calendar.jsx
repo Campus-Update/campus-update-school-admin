@@ -7,95 +7,17 @@ import ItemDetailsDialog from '../components/ItemDetailsDialog.jsx';
 import { StatusPill } from '../components/Pills.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { useData } from '../context/DataContext.jsx';
+import Dropdown from '../components/Dropdown.jsx';
 import { CATEGORIES } from '../data/metrics.js';
 import { fmtShort, toDate } from '../lib/format.js';
 
+const CATEGORY_OPTIONS = CATEGORIES.map((c) => ({ value: c, label: c === 'Public Holiday' ? 'Public holiday' : c }));
+
 function CategoryDropdown({ value, onChange }) {
-  const id = useId();
-  const rootRef = useRef(null);
-  const triggerRef = useRef(null);
-  const optionRefs = useRef([]);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const closeOnOutsideClick = (event) => {
-      if (!rootRef.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener('mousedown', closeOnOutsideClick);
-    return () => document.removeEventListener('mousedown', closeOnOutsideClick);
-  }, [open]);
-
-  const focusOption = (index) => optionRefs.current[index]?.focus();
-  const handleTriggerKeyDown = (event) => {
-    if (event.key === 'Escape' && open) {
-      event.preventDefault();
-      setOpen(false);
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      setOpen(true);
-      requestAnimationFrame(() => focusOption(event.key === 'ArrowDown' ? 0 : CATEGORIES.length - 1));
-    }
-  };
-  const handleOptionKeyDown = (event, index) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      setOpen(false);
-      triggerRef.current?.focus();
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      focusOption((index + (event.key === 'ArrowDown' ? 1 : -1) + CATEGORIES.length) % CATEGORIES.length);
-    } else if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault();
-      focusOption(event.key === 'Home' ? 0 : CATEGORIES.length - 1);
-    }
-  };
-
   return (
-    <div
-      className="schedule-field schedule-select-field"
-      ref={rootRef}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
+    <div className="schedule-field">
       <span>Category</span>
-      <button
-        ref={triggerRef}
-        id={`${id}-trigger`}
-        type="button"
-        className="schedule-select-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={`${id}-options`}
-        onClick={() => setOpen((current) => !current)}
-        onKeyDown={handleTriggerKeyDown}
-      >
-        <span>{value === 'Public Holiday' ? 'Public holiday' : value}</span>
-        <Icon n="down" s={16} />
-      </button>
-      {open && (
-        <div id={`${id}-options`} className="schedule-select-menu" role="listbox" aria-label="Category">
-          {CATEGORIES.map((category, index) => (
-            <button
-              key={category}
-              ref={(element) => { optionRefs.current[index] = element; }}
-              type="button"
-              role="option"
-              aria-selected={value === category}
-              className="schedule-select-option"
-              onClick={() => {
-                onChange(category);
-                setOpen(false);
-                triggerRef.current?.focus();
-              }}
-              onKeyDown={(event) => handleOptionKeyDown(event, index)}
-            >
-              {category === 'Public Holiday' ? 'Public holiday' : category}
-            </button>
-          ))}
-        </div>
-      )}
+      <Dropdown value={value} options={CATEGORY_OPTIONS} onChange={onChange} ariaLabel="Category" />
     </div>
   );
 }
@@ -107,6 +29,7 @@ function ScheduleEditor({ item, onBack, onSave }) {
     date: item?.date || '',
     category: item?.category || 'Academic Session',
   });
+  const { can } = useData();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -165,7 +88,7 @@ function ScheduleEditor({ item, onBack, onSave }) {
       {error && <p className="schedule-error" role="alert">{error}</p>}
       <div className="schedule-actions">
         <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>{editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} /></button>
-        <button type="submit" name="action" value="approval" className="btn btn-primary" disabled={saving}>{saving ? 'Submitting...' : editing ? 'Save & Submit for Review' : 'Submit for Approval'} <Icon n="send" s={16} /></button>
+        <button type="submit" name="action" value="approval" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : can('canPublish') ? (editing ? 'Save & Publish' : 'Publish') : editing ? 'Save & Submit for Review' : 'Submit for Approval'} <Icon n="send" s={16} /></button>
       </div>
     </form>
   );
@@ -173,7 +96,9 @@ function ScheduleEditor({ item, onBack, onSave }) {
 
 
 export default function Calendar() {
-  const { calendar, institution, toast } = useData();
+  const { calendar, institution, toast, can } = useData();
+  // Calendar dates are for the whole school, so only people allowed to post school-wide can change them.
+  const canEdit = can('canPublishInstitutionWide');
   const [del, setDel] = useState(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -190,12 +115,13 @@ export default function Calendar() {
       render: (r) => (
         <RowMenu label={r.title} items={[
           { label: 'View Details', icon: 'eye', dividerAfter: true, run: () => setViewing(r) },
-          ...(r.status === 'Draft' ? [
+          ...(canEdit && r.status === 'Pending' && can('canApprove') ? [{ label: 'Approve & publish', icon: 'send', run: () => calendar.approve(r.id) }] : []),
+          ...(canEdit && r.status === 'Draft' ? [
             { label: 'Edit', icon: 'edit', run: () => setEditing(r) },
-            { label: 'Submit for approval', icon: 'send', run: () => calendar.submitRow(r.id) },
+            { label: can('canPublish') ? 'Publish' : 'Submit for approval', icon: 'send', run: () => calendar.submitRow(r.id) },
             { label: 'Delete', icon: 'trash', run: () => setDel(r) },
           ] : []),
-          ...(r.status === 'Live' ? [
+          ...(canEdit && r.status === 'Live' ? [
             { label: 'Unpublish', icon: 'edit', run: () => calendar.unpublish(r.id) },
             { label: 'Delete', icon: 'trash', run: () => setDel(r) },
           ] : []),
@@ -204,7 +130,7 @@ export default function Calendar() {
     },
   ];
 
-  const add = <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Icon n="plus" s={20} w={1.5} />Add schedule</button>;
+  const add = canEdit ? <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Icon n="plus" s={20} w={1.5} />Add schedule</button> : null;
 
   if (creating || editing) {
     return (
@@ -215,7 +141,7 @@ export default function Calendar() {
           const saved = editing
             ? await calendar.update(editing.id, data)
             : await calendar.add(data);
-          if (saved !== false) toast(data.status === 'Draft' ? (editing ? 'Changes saved' : 'Draft saved') : 'Submitted for approval');
+          if (saved !== false) toast(data.status === 'Draft' ? (editing ? 'Changes saved' : 'Draft saved') : saved === 'Live' ? 'Published' : 'Submitted for approval');
           return saved;
         }}
       />
@@ -225,7 +151,7 @@ export default function Calendar() {
   return (
     <div>
       <div className="toolbar">
-        <div className="note"><span><b>Calendar dates are institutional.</b> Only administrators at {institution.name} can add or change these. Students can read them but never edit.</span></div>
+        <div className="note"><span><b>Calendar dates are institutional.</b> Only administrators at {institution.name} can add or change these. Students can read them but never edit.{!canEdit && ' You can view these dates, but your role cannot change them.'}</span></div>
         {calendar.error && <div className="note"><span><b>Could not load calendars from the staging API.</b> Refresh the page or try again shortly.</span></div>}
         {add}
       </div>

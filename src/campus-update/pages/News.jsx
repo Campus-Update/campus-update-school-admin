@@ -9,6 +9,7 @@ import { StatusPill, TypePill } from '../components/Pills.jsx';
 import ContentCell, { openOf, reachOf } from '../components/ContentCell.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { useData } from '../context/DataContext.jsx';
+import Dropdown from '../components/Dropdown.jsx';
 import { AUDIENCES, CONTENT_TYPES, STATUSES } from '../data/metrics.js';
 import { fmtDateTime } from '../lib/format.js';
 
@@ -16,116 +17,33 @@ const ARTICLE_CATEGORIES = ['General', 'Campus', 'Weather', 'Archived'];
 const ARTICLE_PRIORITIES = ['Normal', 'Important', 'Urgent'];
 
 function ArticleDropdown({ label, value, options, onChange }) {
-  const id = useId();
-  const rootRef = useRef(null);
-  const triggerRef = useRef(null);
-  const optionRefs = useRef([]);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const closeOnOutsideClick = (event) => {
-      if (!rootRef.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener('mousedown', closeOnOutsideClick);
-    return () => document.removeEventListener('mousedown', closeOnOutsideClick);
-  }, [open]);
-
-  const focusOption = (index) => {
-    optionRefs.current[index]?.focus();
-  };
-  const handleTriggerKeyDown = (event) => {
-    if (event.key === 'Escape' && open) {
-      event.preventDefault();
-      setOpen(false);
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-    setOpen(true);
-    requestAnimationFrame(() => focusOption(event.key === 'ArrowDown' ? 0 : options.length - 1));
-  };
-  const handleOptionKeyDown = (event, index) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      setOpen(false);
-      triggerRef.current?.focus();
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      focusOption((index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length);
-    } else if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault();
-      focusOption(event.key === 'Home' ? 0 : options.length - 1);
-    }
-  };
-
   return (
-    <div
-      className="article-field article-select-field"
-      ref={rootRef}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
+    <div className="article-field">
       <span>{label}</span>
-      <button
-        ref={triggerRef}
-        id={`${id}-trigger`}
-        type="button"
-        className="article-select-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={`${id}-options`}
-        onClick={() => setOpen((current) => !current)}
-        onKeyDown={handleTriggerKeyDown}
-      >
-        <span>{value}</span>
-        <Icon n="down" s={16} />
-      </button>
-      {open && (
-        <div id={`${id}-options`} className="article-select-menu" role="listbox" aria-label={label}>
-          {options.map((option, index) => (
-            <button
-              key={option}
-              ref={(element) => { optionRefs.current[index] = element; }}
-              type="button"
-              role="option"
-              aria-selected={value === option}
-              className="article-select-option"
-              onClick={() => {
-                onChange(option);
-                setOpen(false);
-                triggerRef.current?.focus();
-              }}
-              onKeyDown={(event) => handleOptionKeyDown(event, index)}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-      )}
+      <Dropdown value={value} options={options} onChange={onChange} ariaLabel={label} />
     </div>
   );
 }
 
 function ArticleEditor({ item, onBack, onSave }) {
-  const { audienceOptions } = useData();
+  const { audienceLabels, can } = useData();
   const editing = !!item;
   const [article, setArticle] = useState(() => item ? ({
     ...item,
     articleCategory: item.articleCategory || ARTICLE_CATEGORIES[0],
     priority: item.priority || 'Normal',
-    audience: item.audience || 'Entire institution',
+    audience: item.audience || '',
     push: item.push ? 'Standard' : 'Off',
     body: item.body || '',
   }) : ({
     title: '',
     articleCategory: ARTICLE_CATEGORIES[0],
     priority: 'Normal',
-    audience: 'Entire institution',
+    audience: '',
     push: 'Standard',
     body: '',
   }));
+  const audienceValue = article.audience && audienceLabels.includes(article.audience) ? article.audience : (editing && article.audience) || audienceLabels[0] || '';
   const [imageFile, setImageFile] = useState(null);
   const [image, setImage] = useState(null);
   const [error, setError] = useState('');
@@ -187,10 +105,10 @@ function ArticleEditor({ item, onBack, onSave }) {
       articleCategory: article.articleCategory,
       type: article.type || 'News',
       priority: article.priority,
-      audience: article.audience,
+      audience: audienceValue,
       push: article.push !== 'Off',
       body: article.body.trim(),
-      status: action === 'approval' ? 'Pending' : (item?.status || 'Draft'),
+      status: action === 'approval' ? (can('canPublish') ? 'Live' : 'Pending') : (item?.status || 'Draft'),
       source: article.source || 'Institution',
       imageFile,
     });
@@ -224,22 +142,21 @@ function ArticleEditor({ item, onBack, onSave }) {
         <ArticleDropdown
           label="Priority"
           value={article.priority}
-          options={ARTICLE_PRIORITIES}
+          options={can('canPublishUrgent') ? ARTICLE_PRIORITIES : ARTICLE_PRIORITIES.filter((p) => p !== 'Urgent')}
           onChange={(priority) => setArticle((current) => ({ ...current, priority }))}
         />
-        <label className="article-field">
-          <span>Audience</span>
-          <select value={article.audience} onChange={(event) => setArticle((current) => ({ ...current, audience: event.target.value }))}>
-            {(audienceOptions.length ? audienceOptions.map((o) => o.label) : AUDIENCES).map((audience) => <option key={audience}>{audience}</option>)}
-          </select>
-        </label>
-        <label className="article-field">
-          <span>Push notification</span>
-          <select value={article.push} onChange={(event) => setArticle((current) => ({ ...current, push: event.target.value }))}>
-            <option>Standard</option>
-            <option>Off</option>
-          </select>
-        </label>
+        <ArticleDropdown
+          label="Audience"
+          value={audienceValue}
+          options={editing && audienceValue && !audienceLabels.includes(audienceValue) ? [audienceValue, ...audienceLabels] : audienceLabels}
+          onChange={(audience) => setArticle((current) => ({ ...current, audience }))}
+        />
+        <ArticleDropdown
+          label="Push notification"
+          value={article.push}
+          options={['Standard', 'Off']}
+          onChange={(push) => setArticle((current) => ({ ...current, push }))}
+        />
       </div>
 
       <div className="article-content">
@@ -291,7 +208,7 @@ function ArticleEditor({ item, onBack, onSave }) {
           {editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} />
         </button>
         <button type="submit" name="action" value="approval" className="btn btn-primary" disabled={saving}>
-          {saving ? 'Submitting...' : editing ? 'Save & Submit for Review' : 'Submit for Approval'} <Icon n="send" s={16} />
+          {saving ? 'Saving...' : can('canPublish') ? (editing ? 'Save & Publish' : 'Publish') : editing ? 'Save & Submit for Review' : 'Submit for Approval'} <Icon n="send" s={16} />
         </button>
       </div>
     </form>
@@ -346,7 +263,7 @@ function NewsDetailsPage({ item, onBack, onEdit }) {
 }
 
 export default function News() {
-  const { content, toast, loadContent } = useData();
+  const { content, toast, loadContent, can } = useData();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('All');
   const [type, setType] = useState('All');
@@ -382,8 +299,9 @@ export default function News() {
   const submitForApproval = async (r) => {
     // Contract §4/§9: transitions go through PATCH /content/{id}/status.
     try {
-      await contentApi.setStatus(r.id, 'PendingApproval');
-      toast('Submitted for approval');
+      const publish = can('canPublish');
+      await contentApi.setStatus(r.id, publish ? 'Published' : 'PendingApproval');
+      toast(publish ? 'Published' : 'Submitted for approval');
       loadContent();
     } catch (e) { toast(`Submit failed: ${e.message}`); }
   };
@@ -401,7 +319,8 @@ export default function News() {
         <RowMenu label={r.title} items={[
           { label: 'View Details', icon: 'eye', dividerAfter: true, run: () => setViewing(r) },
           ...(r.status === 'Live' ? [] : [{ label: 'Edit', icon: 'edit', run: () => setEditing(r) }]), // contract §9: Published is read-only
-          ...(r.status === 'Draft' ? [{ label: 'Submit for approval', icon: 'send', run: () => submitForApproval(r) }] : []),
+          ...(r.status === 'Draft' ? [{ label: can('canPublish') ? 'Publish' : 'Submit for approval', icon: 'send', run: () => submitForApproval(r) }] : []),
+          ...(r.status === 'Pending' && can('canApprove') ? [{ label: 'Approve & publish', icon: 'send', run: () => content.approve(r.id) }] : []),
           { label: 'Delete', icon: 'trash', run: () => setDel(r) },
         ]} />
       ),
@@ -419,7 +338,7 @@ export default function News() {
           const saved = editing
             ? await content.update(editing.id, data)
             : await content.add(data);
-          if (saved) toast(editing ? 'Changes saved' : data.status === 'Pending' ? 'Submitted for approval' : 'Draft saved');
+          if (saved) toast(data.status === 'Live' ? 'Published' : editing ? 'Changes saved' : data.status === 'Pending' ? 'Submitted for approval' : 'Draft saved');
           return saved;
         }}
       />

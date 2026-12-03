@@ -7,6 +7,7 @@ import ItemDetailsDialog from '../components/ItemDetailsDialog.jsx';
 import { ScopePill, StatusPill } from '../components/Pills.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { useData } from '../context/DataContext.jsx';
+import Dropdown from '../components/Dropdown.jsx';
 import { fmtDateTime, fmtNum, toDate } from '../lib/format.js';
 
 const eventDetailDate = (value, options) => {
@@ -15,15 +16,18 @@ const eventDetailDate = (value, options) => {
 };
 
 function EventEditor({ item, onBack, onSave }) {
+  const { audienceLabels, can } = useData();
   const editing = !!item;
   const [event, setEvent] = useState({
     title: item?.title || '',
     priority: item?.priority || 'Normal',
+    audience: item?.audience || '',
     date: item?.when?.slice(0, 10) || '',
     time: item?.when?.slice(11, 16) || '',
     venue: item?.venue || '',
     body: item?.body || '',
   });
+  const audienceValue = event.audience && audienceLabels.includes(event.audience) ? event.audience : (editing && event.audience) || audienceLabels[0] || '';
   const [imageFile, setImageFile] = useState(null);
   const [image, setImage] = useState(null);
   const [error, setError] = useState('');
@@ -100,8 +104,9 @@ function EventEditor({ item, onBack, onSave }) {
       when: `${event.date}T${event.time}`,
       body: event.body.trim(),
       type: item?.type || 'Official',
-      status: action === 'approval' ? 'Pending' : editing ? item.status : 'Draft',
+      status: action === 'approval' ? (can('canPublish') ? 'Live' : 'Pending') : editing ? item.status : 'Draft',
       priority: event.priority,
+      audience: audienceValue,
       imageFile,
     });
     setSaving(false);
@@ -150,12 +155,15 @@ function EventEditor({ item, onBack, onSave }) {
           />
         </label>
 
-        <label className="event-field">
+        <div className="event-field">
           <span>Priority</span>
-          <select value={event.priority} onChange={(e) => setEvent((current) => ({ ...current, priority: e.target.value }))}>
-            {['Urgent', 'Important', 'Normal'].map((pr) => <option key={pr}>{pr}</option>)}
-          </select>
-        </label>
+          <Dropdown value={event.priority} options={can('canPublishUrgent') ? ['Urgent', 'Important', 'Normal'] : ['Important', 'Normal']} onChange={(priority) => setEvent((current) => ({ ...current, priority }))} ariaLabel="Priority" />
+        </div>
+
+        <div className="event-field">
+          <span>Audience</span>
+          <Dropdown value={audienceValue} options={editing && audienceValue && !audienceLabels.includes(audienceValue) ? [audienceValue, ...audienceLabels] : audienceLabels} onChange={(audience) => setEvent((current) => ({ ...current, audience }))} ariaLabel="Audience" />
+        </div>
       </div>
 
       <div className="event-content">
@@ -206,14 +214,14 @@ function EventEditor({ item, onBack, onSave }) {
 
       <div className="event-actions">
         <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>{editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} /></button>
-        <button type="submit" name="action" value="approval" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : editing ? 'Save & Submit for Review' : 'Review & Publish Events'} <Icon n="send" s={16} /></button>
+        <button type="submit" name="action" value="approval" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : can('canPublish') ? (editing ? 'Save & Publish' : 'Publish event') : editing ? 'Save & Submit for Review' : 'Submit for Approval'} <Icon n="send" s={16} /></button>
       </div>
     </form>
   );
 }
 
 export default function Events() {
-  const { events, toast } = useData();
+  const { events, toast, can } = useData();
   const [del, setDel] = useState(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -222,8 +230,9 @@ export default function Events() {
   const rows = [...events.rows].sort((a, b) => toDate(a.when) - toDate(b.when));
   const sub = (e) => (e.type === 'Promoted' ? 'Placed by Campus Update · not yours to edit' : e.status === 'Live' ? `Saved by ${fmtNum(e.saved)} students` : 'Not visible to students yet');
   const submitForApproval = (event) => {
-    events.update(event.id, { status: 'Pending' });
-    toast('Submitted for approval');
+    const publish = can('canPublish');
+    events.update(event.id, { status: publish ? 'Live' : 'Pending' });
+    toast(publish ? 'Published' : 'Submitted for approval');
   };
 
   const columns = [
@@ -240,7 +249,8 @@ export default function Events() {
           : [
             { label: 'View Details', icon: 'eye', dividerAfter: true, run: () => setViewing(r) },
             ...(r.status === 'Live' ? [] : [{ label: 'Edit', icon: 'edit', run: () => setEditing(r) }]), // contract §9: Published is read-only
-            ...(r.status === 'Draft' ? [{ label: 'Publish', icon: 'send', run: () => submitForApproval(r) }] : []),
+            ...(r.status === 'Draft' ? [{ label: can('canPublish') ? 'Publish' : 'Submit for approval', icon: 'send', run: () => submitForApproval(r) }] : []),
+            ...(r.status === 'Pending' && can('canApprove') ? [{ label: 'Approve & publish', icon: 'send', run: () => events.approve(r.id) }] : []),
             { label: 'Delete', icon: 'trash', run: () => setDel(r) },
           ]} />
       ),
@@ -258,7 +268,7 @@ export default function Events() {
           const saved = editing
             ? await events.update(editing.id, data)
             : await events.add({ ...data, type: 'Official' });
-          if (saved !== false) toast(editing ? 'Changes saved' : data.status === 'Pending' ? 'Submitted for approval' : 'Draft saved');
+          if (saved !== false) toast(data.status === 'Live' ? 'Published' : editing ? 'Changes saved' : data.status === 'Pending' ? 'Submitted for approval' : 'Draft saved');
           return saved;
         }}
       />

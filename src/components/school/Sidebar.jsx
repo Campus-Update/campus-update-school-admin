@@ -12,6 +12,7 @@ import {
   LogoutIcon,
 } from './Icons.jsx'
 import SessionConfirm from '../../campus-update/components/SessionConfirm.jsx'
+import { useData } from '../../campus-update/context/DataContext.jsx'
 
 const PUBLISHING = [
   { id: 'overview', icon: DashboardIcon, label: 'Overview' },
@@ -48,6 +49,7 @@ function NavItem({ item, active, onNavigate, onClose }) {
 
 export default function Sidebar({ active = 'overview', onNavigate, open = false, onClose, onLogout }) {
   const [confirmLogout, setConfirmLogout] = useState(false)
+  const { can } = useData()
   return (
     <>
       {open && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={onClose} aria-hidden="true" />}
@@ -81,7 +83,7 @@ export default function Sidebar({ active = 'overview', onNavigate, open = false,
 
         <p className="mt-7 px-2 text-[11px] font-semibold uppercase tracking-[0.8px] text-[#9CA3AF]">Institution</p>
         <nav className="mt-3 flex flex-col gap-1.5">
-          {INSTITUTION.map((i) => (
+          {INSTITUTION.filter((i) => i.id !== 'users' || can('canManage')).map((i) => (
             <NavItem key={i.id} item={i} active={active === i.id} onNavigate={onNavigate} onClose={onClose} />
           ))}
         </nav>

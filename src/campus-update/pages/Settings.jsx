@@ -207,12 +207,7 @@ function NotificationsTab() {
       </section>
       <section className="notification-group">
         <h3>SUMMARY CADENCE</h3>
-        <label className="emergency-field">
-          <span>Digest frequency</span>
-          <select value={n.cadence} onChange={(e) => setN({ ...n, cadence: e.target.value })}>
-            {['Daily', 'Weekly', 'Never'].map((c) => <option key={c}>{c}</option>)}
-          </select>
-        </label>
+        <SelectField label="Digest frequency" value={n.cadence} options={['Daily', 'Weekly', 'Never']} onChange={(cadence) => setN({ ...n, cadence })} />
       </section>
       <div className="notification-actions">
         <button type="submit" className="btn btn-solid">Save Preferences</button>
