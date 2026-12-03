@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { LogoMark } from './Icons.jsx'
-import { authApi, setAuth, setProfile } from '../../lib/api.js'
+import { authApi, getProfile, setAuth, setNeedsPasswordChange, setProfile } from '../../lib/api.js'
+
+// The server may mark an account as still using its temporary password.
+const flagged = (x) => !!x && [x.mustChangePassword, x.requiresPasswordChange, x.passwordChangeRequired, x.forcePasswordChange, x.isTemporaryPassword].some(Boolean)
 
 
 function ForgotBlock({ onBack }) {
@@ -50,6 +53,7 @@ export default function LoginPage({ onLoggedIn }) {
       } catch {
         setProfile(null)
       }
+      setNeedsPasswordChange(flagged(auth) || flagged(getProfile()))
       onLoggedIn()
     } catch (err) {
       setError(err.status === 401 ? 'Invalid email or password.' : err.message)
