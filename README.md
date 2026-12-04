@@ -10,6 +10,9 @@ npm run dev        # http://localhost:5174
 npm run build      # production build (CI check)
 ```
 
+Vercel uses `vercel.json` to proxy `/api/*` requests to the backend and serve the
+single-page app for frontend routes.
+
 ## Screens
 
 | Page | Route (hash) | Figma frame |
