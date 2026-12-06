@@ -138,7 +138,12 @@ export function DataProvider({ children }) {
           last: p.lastName || prev.last,
           email: p.email || prev.email,
           role: ROLE_LABEL[p.role] || prev.role,
+          adminRole: p.role || prev.adminRole,
           institutionId: p.institutionId || prev.institutionId,
+          facultyId: p.facultyId || p.faculty?.id || prev.facultyId,
+          facultyName: p.facultyName || p.faculty?.name || prev.facultyName,
+          departmentId: p.departmentId || p.department?.id || prev.departmentId,
+          departmentName: p.departmentName || p.department?.name || prev.departmentName,
         }));
         acadRef.current = {
           institutionId: p.institutionId,

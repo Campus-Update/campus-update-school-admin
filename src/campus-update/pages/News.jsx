@@ -9,11 +9,48 @@ import { StatusPill, TypePill } from '../components/Pills.jsx';
 import ContentCell, { openOf, reachOf } from '../components/ContentCell.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { useData } from '../context/DataContext.jsx';
-import { AUDIENCES, CONTENT_TYPES, STATUSES } from '../data/metrics.js';
+import { CONTENT_TYPES, STATUSES } from '../data/metrics.js';
 import { fmtDateTime } from '../lib/format.js';
 
-const ARTICLE_CATEGORIES = ['General', 'Campus', 'Weather', 'Archived'];
+const ARTICLE_CATEGORIES = ['Announcement', 'General', 'Campus', 'Weather', 'Archived'];
 const ARTICLE_PRIORITIES = ['Normal', 'Important', 'Urgent'];
+
+const normalizeAudienceName = (value) => String(value || '').trim().toLowerCase();
+
+function getAudienceRole(profile) {
+  const role = `${profile?.adminRole || ''} ${profile?.role || ''}`.toLowerCase();
+  if (role.includes('department') || role.includes('dept')) return 'department';
+  if (role.includes('faculty')) return 'faculty';
+  return 'college';
+}
+
+function getAudienceOptions(profile, options) {
+  const departments = options.filter((option) => option.departmentId && !option.programmeId);
+  const faculties = options.filter((option) => option.facultyId && !option.departmentId);
+  const assignedDepartment = departments.find((option) => (
+    (profile?.departmentId && String(option.departmentId) === String(profile.departmentId))
+    || normalizeAudienceName(option.label) === normalizeAudienceName(profile?.departmentName || profile?.department)
+  )) || null;
+  const assignedFaculty = faculties.find((option) => (
+    (profile?.facultyId && String(option.facultyId) === String(profile.facultyId))
+    || normalizeAudienceName(option.label) === normalizeAudienceName(profile?.facultyName || profile?.faculty)
+  )) || null;
+  const assignedFacultyId = profile?.facultyId || assignedDepartment?.facultyId || assignedFaculty?.facultyId;
+  const scopedDepartments = assignedFacultyId
+    ? departments.filter((option) => String(option.facultyId) === String(assignedFacultyId))
+    : profile?.facultyName
+      ? departments.filter((option) => normalizeAudienceName(option.facultyName) === normalizeAudienceName(profile.facultyName))
+      : [];
+
+  return {
+    college: options.find((option) => option.label === 'Entire institution') || { label: 'Entire institution' },
+    faculties,
+    departments,
+    assignedFaculty,
+    assignedDepartment,
+    scopedDepartments,
+  };
+}
 
 function ArticleDropdown({ label, value, options, onChange }) {
   const id = useId();
@@ -109,20 +146,25 @@ function ArticleDropdown({ label, value, options, onChange }) {
 }
 
 function ArticleEditor({ item, onBack, onSave }) {
-  const { audienceOptions } = useData();
+  const { audienceOptions, profile, institution } = useData();
+  const role = getAudienceRole(profile);
+  const audiences = useMemo(() => getAudienceOptions(profile, audienceOptions), [profile, audienceOptions]);
+  const defaultScope = role === 'college' ? 'Entire College' : role === 'faculty' ? 'Entire Faculty' : 'Entire Department';
   const editing = !!item;
+  const [audienceScope, setAudienceScope] = useState(defaultScope);
+  const [audienceTarget, setAudienceTarget] = useState(item?.audience || '');
   const [article, setArticle] = useState(() => item ? ({
     ...item,
     articleCategory: item.articleCategory || ARTICLE_CATEGORIES[0],
     priority: item.priority || 'Normal',
-    audience: item.audience || 'Entire institution',
+    audience: item.audience || audiences.college.label,
     push: item.push ? 'Standard' : 'Off',
     body: item.body || '',
   }) : ({
     title: '',
     articleCategory: ARTICLE_CATEGORIES[0],
     priority: 'Normal',
-    audience: 'Entire institution',
+    audience: audiences.college.label,
     push: 'Standard',
     body: '',
   }));
@@ -132,6 +174,60 @@ function ArticleEditor({ item, onBack, onSave }) {
   const [saving, setSaving] = useState(false);
   const bodyRef = useRef(null);
   const imageRef = useRef(null);
+
+  const targetOptions = audienceScope === 'Specific Faculty'
+    ? audiences.faculties
+    : role === 'faculty'
+      ? audiences.scopedDepartments
+      : audiences.departments;
+  const assignedAudience = role === 'faculty'
+    ? audiences.assignedFaculty
+    : role === 'department'
+      ? audiences.assignedDepartment
+      : null;
+  const defaultTarget = audienceScope === 'Specific Faculty'
+    ? (audienceTarget || '')
+    : role === 'faculty'
+      ? (audienceTarget || audiences.assignedFaculty?.label || '')
+      : (audienceTarget || '');
+  const selectedAudience = role === 'department'
+    ? assignedAudience
+    : audienceScope === 'Entire College'
+      ? audiences.college
+      : audienceScope === 'Entire Faculty'
+        ? audiences.assignedFaculty
+        : targetOptions.find((option) => option.label === defaultTarget);
+  const audienceReady = !!selectedAudience && (
+    selectedAudience.label === audiences.college.label
+    || (role === 'faculty' && audienceScope === 'Entire Faculty' && !!selectedAudience.facultyId)
+    || (!!selectedAudience.departmentId && audienceScope !== 'Specific Faculty')
+    || (!!selectedAudience.facultyId && audienceScope === 'Specific Faculty')
+  );
+
+  useEffect(() => {
+    if (!editing) {
+      setAudienceScope(defaultScope);
+      setAudienceTarget(role === 'faculty' ? audiences.assignedFaculty?.label || '' : '');
+      return;
+    }
+
+    const savedAudience = item?.audience || '';
+    if (role === 'college') {
+      if (savedAudience === audiences.college.label) setAudienceScope('Entire College');
+      else if (audiences.faculties.some((option) => option.label === savedAudience)) setAudienceScope('Specific Faculty');
+      else if (audiences.departments.some((option) => option.label === savedAudience)) setAudienceScope('Specific Department');
+    } else if (role === 'faculty') {
+      setAudienceScope(savedAudience === audiences.assignedFaculty?.label ? 'Entire Faculty' : 'Specific Department');
+    }
+    setAudienceTarget(savedAudience);
+  }, [editing, item?.id, role, defaultScope, audiences, item?.audience]);
+
+  const changeAudienceScope = (scope) => {
+    setAudienceScope(scope);
+    if (scope === 'Entire Faculty') setAudienceTarget(audiences.assignedFaculty?.label || '');
+    else if (scope === 'Entire College') setAudienceTarget(audiences.college.label);
+    else setAudienceTarget('');
+  };
 
   const format = (before, after = before) => {
     const input = bodyRef.current;
@@ -179,6 +275,10 @@ function ArticleEditor({ item, onBack, onSave }) {
       bodyRef.current?.focus();
       return;
     }
+    if (!audienceReady) {
+      setError('Your assigned audience could not be identified. Contact your school administrator.');
+      return;
+    }
     setError('');
     setSaving(true);
     const saved = await onSave({
@@ -187,7 +287,7 @@ function ArticleEditor({ item, onBack, onSave }) {
       articleCategory: article.articleCategory,
       type: article.type || 'News',
       priority: article.priority,
-      audience: article.audience,
+      audience: selectedAudience.label,
       push: article.push !== 'Off',
       body: article.body.trim(),
       status: action === 'approval' ? 'Pending' : (item?.status || 'Draft'),
@@ -203,6 +303,7 @@ function ArticleEditor({ item, onBack, onSave }) {
       <button type="button" className="article-back" onClick={onBack}>
         <Icon n="left" s={16} w={1.8} /> Back to News
       </button>
+      <p className="article-breadcrumb">News / Announcements</p>
       <h2>{editing ? 'Edit Article' : 'Post New Article'}</h2>
       <div className="article-fields">
         <label className="article-field article-field-full">
@@ -227,18 +328,56 @@ function ArticleEditor({ item, onBack, onSave }) {
           options={ARTICLE_PRIORITIES}
           onChange={(priority) => setArticle((current) => ({ ...current, priority }))}
         />
-        <label className="article-field">
-          <span>Audience</span>
-          <select value={article.audience} onChange={(event) => setArticle((current) => ({ ...current, audience: event.target.value }))}>
-            {(audienceOptions.length ? audienceOptions.map((o) => o.label) : AUDIENCES).map((audience) => <option key={audience}>{audience}</option>)}
-          </select>
-        </label>
-        <label className="article-field">
-          <span>Push notification</span>
-          <select value={article.push} onChange={(event) => setArticle((current) => ({ ...current, push: event.target.value }))}>
-            <option>Standard</option>
-            <option>Off</option>
-          </select>
+        {role === 'department' ? (
+          <div className="article-audience-fixed article-field-full">
+            <div>
+              <b>Entire Department</b>
+              <span>{assignedAudience?.label || 'Your department assignment is unavailable'}</span>
+            </div>
+            <span className="article-fixed-badge">Fixed audience</span>
+          </div>
+        ) : (
+          <>
+            <label className="article-field article-field-full">
+              <span>Audience *</span>
+              <select value={audienceScope} onChange={(event) => changeAudienceScope(event.target.value)}>
+                {(role === 'college'
+                  ? ['Entire College', 'Specific Faculty', 'Specific Department']
+                  : ['Entire Faculty', 'Specific Department']
+                ).map((scope) => <option key={scope}>{scope}</option>)}
+              </select>
+            </label>
+            {role === 'college' && (
+              <p className="article-audience-assignment article-field-full">
+                Assigned college: {institution?.name || 'Your college'}
+              </p>
+            )}
+            {role === 'faculty' && (
+              <p className="article-audience-assignment article-field-full">
+                Assigned faculty: {audiences.assignedFaculty?.label || profile?.facultyName || 'Your faculty assignment is unavailable'}
+              </p>
+            )}
+            {(audienceScope === 'Specific Faculty' || audienceScope === 'Specific Department') && (
+              <label className="article-field article-field-full">
+                <span>{audienceScope === 'Specific Faculty' ? 'Faculty' : 'Department'}</span>
+                <select
+                  value={defaultTarget}
+                  onChange={(event) => setAudienceTarget(event.target.value)}
+                >
+                  <option value="">Select a {audienceScope === 'Specific Faculty' ? 'faculty' : 'department'}</option>
+                  {targetOptions.map((option) => <option key={option.label} value={option.label}>{option.label}</option>)}
+                </select>
+              </label>
+            )}
+          </>
+        )}
+        <label className="article-push article-field-full">
+          <input
+            type="checkbox"
+            checked={article.push !== 'Off'}
+            onChange={(event) => setArticle((current) => ({ ...current, push: event.target.checked ? 'Standard' : 'Off' }))}
+          />
+          <span>Push Notification</span>
         </label>
       </div>
 
