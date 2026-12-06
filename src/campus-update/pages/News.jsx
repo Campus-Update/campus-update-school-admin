@@ -9,48 +9,12 @@ import { StatusPill, TypePill } from '../components/Pills.jsx';
 import ContentCell, { openOf, reachOf } from '../components/ContentCell.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { useData } from '../context/DataContext.jsx';
+import { getAudienceOptions, getAudienceRole } from '../lib/audience.js';
 import { CONTENT_TYPES, STATUSES } from '../data/metrics.js';
 import { fmtDateTime } from '../lib/format.js';
 
 const ARTICLE_CATEGORIES = ['Announcement', 'General', 'Campus', 'Weather', 'Archived'];
 const ARTICLE_PRIORITIES = ['Normal', 'Important', 'Urgent'];
-
-const normalizeAudienceName = (value) => String(value || '').trim().toLowerCase();
-
-function getAudienceRole(profile) {
-  const role = `${profile?.adminRole || ''} ${profile?.role || ''}`.toLowerCase();
-  if (role.includes('department') || role.includes('dept')) return 'department';
-  if (role.includes('faculty')) return 'faculty';
-  return 'college';
-}
-
-function getAudienceOptions(profile, options) {
-  const departments = options.filter((option) => option.departmentId && !option.programmeId);
-  const faculties = options.filter((option) => option.facultyId && !option.departmentId);
-  const assignedDepartment = departments.find((option) => (
-    (profile?.departmentId && String(option.departmentId) === String(profile.departmentId))
-    || normalizeAudienceName(option.label) === normalizeAudienceName(profile?.departmentName || profile?.department)
-  )) || null;
-  const assignedFaculty = faculties.find((option) => (
-    (profile?.facultyId && String(option.facultyId) === String(profile.facultyId))
-    || normalizeAudienceName(option.label) === normalizeAudienceName(profile?.facultyName || profile?.faculty)
-  )) || null;
-  const assignedFacultyId = profile?.facultyId || assignedDepartment?.facultyId || assignedFaculty?.facultyId;
-  const scopedDepartments = assignedFacultyId
-    ? departments.filter((option) => String(option.facultyId) === String(assignedFacultyId))
-    : profile?.facultyName
-      ? departments.filter((option) => normalizeAudienceName(option.facultyName) === normalizeAudienceName(profile.facultyName))
-      : [];
-
-  return {
-    college: options.find((option) => option.label === 'Entire institution') || { label: 'Entire institution' },
-    faculties,
-    departments,
-    assignedFaculty,
-    assignedDepartment,
-    scopedDepartments,
-  };
-}
 
 function ArticleDropdown({ label, value, options, onChange }) {
   const id = useId();

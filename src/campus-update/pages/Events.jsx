@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icons.jsx';
 import DataTable from '../components/DataTable.jsx';
 import RowMenu from '../components/RowMenu.jsx';
@@ -7,6 +7,7 @@ import ItemDetailsDialog from '../components/ItemDetailsDialog.jsx';
 import { ScopePill, StatusPill } from '../components/Pills.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { useData } from '../context/DataContext.jsx';
+import { getAudienceOptions, getAudienceRole } from '../lib/audience.js';
 import { fmtDateTime, fmtNum, toDate } from '../lib/format.js';
 
 const eventDetailDate = (value, options) => {
@@ -15,10 +16,17 @@ const eventDetailDate = (value, options) => {
 };
 
 function EventEditor({ item, onBack, onSave }) {
+  const { audienceOptions, profile, institution } = useData();
+  const role = getAudienceRole(profile);
+  const audiences = useMemo(() => getAudienceOptions(profile, audienceOptions), [profile, audienceOptions]);
+  const defaultScope = role === 'college' ? 'Entire College' : role === 'faculty' ? 'Entire Faculty' : 'Entire Department';
   const editing = !!item;
+  const [audienceScope, setAudienceScope] = useState(defaultScope);
+  const [audienceTarget, setAudienceTarget] = useState(item?.audience || '');
   const [event, setEvent] = useState({
     title: item?.title || '',
     priority: item?.priority || 'Normal',
+    audience: item?.audience || audiences.college.label,
     date: item?.when?.slice(0, 10) || '',
     time: item?.when?.slice(11, 16) || '',
     venue: item?.venue || '',
@@ -30,6 +38,58 @@ function EventEditor({ item, onBack, onSave }) {
   const [saving, setSaving] = useState(false);
   const bodyRef = useRef(null);
   const imageRef = useRef(null);
+
+  const targetOptions = audienceScope === 'Specific Faculty'
+    ? audiences.faculties
+    : role === 'faculty'
+      ? audiences.scopedDepartments
+      : audiences.departments;
+  const assignedAudience = role === 'faculty'
+    ? audiences.assignedFaculty
+    : role === 'department'
+      ? audiences.assignedDepartment
+      : null;
+  const audienceTargetValue = audienceTarget || (
+    audienceScope === 'Entire Faculty' ? audiences.assignedFaculty?.label || '' : ''
+  );
+  const selectedAudience = role === 'department'
+    ? assignedAudience
+    : audienceScope === 'Entire College'
+      ? audiences.college
+      : audienceScope === 'Entire Faculty'
+        ? audiences.assignedFaculty
+        : targetOptions.find((option) => option.label === audienceTargetValue);
+  const audienceReady = !!selectedAudience && (
+    selectedAudience.label === audiences.college.label
+    || (role === 'faculty' && audienceScope === 'Entire Faculty' && !!selectedAudience.facultyId)
+    || (!!selectedAudience.departmentId && audienceScope !== 'Specific Faculty')
+    || (!!selectedAudience.facultyId && audienceScope === 'Specific Faculty')
+  );
+
+  useEffect(() => {
+    if (!editing) {
+      setAudienceScope(defaultScope);
+      setAudienceTarget(role === 'faculty' ? audiences.assignedFaculty?.label || '' : '');
+      return;
+    }
+
+    const savedAudience = item?.audience || '';
+    if (role === 'college') {
+      if (savedAudience === audiences.college.label) setAudienceScope('Entire College');
+      else if (audiences.faculties.some((option) => option.label === savedAudience)) setAudienceScope('Specific Faculty');
+      else if (audiences.departments.some((option) => option.label === savedAudience)) setAudienceScope('Specific Department');
+    } else if (role === 'faculty') {
+      setAudienceScope(savedAudience === audiences.assignedFaculty?.label ? 'Entire Faculty' : 'Specific Department');
+    }
+    setAudienceTarget(savedAudience);
+  }, [editing, item?.id, role, defaultScope, audiences, item?.audience]);
+
+  const changeAudienceScope = (scope) => {
+    setAudienceScope(scope);
+    if (scope === 'Entire Faculty') setAudienceTarget(audiences.assignedFaculty?.label || '');
+    else if (scope === 'Entire College') setAudienceTarget(audiences.college.label);
+    else setAudienceTarget('');
+  };
 
   const format = (before, after = before) => {
     const input = bodyRef.current;
@@ -90,6 +150,10 @@ function EventEditor({ item, onBack, onSave }) {
       bodyRef.current?.focus();
       return;
     }
+    if (!audienceReady) {
+      setError('Your assigned audience could not be identified. Contact your school administrator.');
+      return;
+    }
 
     setError('');
     setSaving(true);
@@ -98,6 +162,7 @@ function EventEditor({ item, onBack, onSave }) {
       title: event.title.trim(),
       venue: event.venue.trim(),
       when: `${event.date}T${event.time}`,
+      audience: selectedAudience.label,
       body: event.body.trim(),
       type: item?.type || 'Official',
       status: action === 'approval' ? 'Pending' : editing ? item.status : 'Draft',
@@ -156,6 +221,50 @@ function EventEditor({ item, onBack, onSave }) {
             {['Urgent', 'Important', 'Normal'].map((pr) => <option key={pr}>{pr}</option>)}
           </select>
         </label>
+
+        {role === 'department' ? (
+          <div className="event-audience-fixed event-field-full">
+            <div>
+              <b>Entire Department</b>
+              <span>{assignedAudience?.label || 'Your department assignment is unavailable'}</span>
+            </div>
+            <span className="event-fixed-badge">Fixed audience</span>
+          </div>
+        ) : (
+          <>
+            <label className="event-field event-field-full">
+              <span>Audience *</span>
+              <select value={audienceScope} onChange={(e) => changeAudienceScope(e.target.value)}>
+                {(role === 'college'
+                  ? ['Entire College', 'Specific Faculty', 'Specific Department']
+                  : ['Entire Faculty', 'Specific Department']
+                ).map((scope) => <option key={scope}>{scope}</option>)}
+              </select>
+            </label>
+            {role === 'college' && (
+              <p className="event-audience-assignment event-field-full">
+                Assigned college: {institution?.name || 'Your college'}
+              </p>
+            )}
+            {role === 'faculty' && (
+              <p className="event-audience-assignment event-field-full">
+                Assigned faculty: {audiences.assignedFaculty?.label || profile?.facultyName || 'Your faculty assignment is unavailable'}
+              </p>
+            )}
+            {(audienceScope === 'Specific Faculty' || audienceScope === 'Specific Department') && (
+              <label className="event-field event-field-full">
+                <span>{audienceScope === 'Specific Faculty' ? 'Faculty' : 'Department'}</span>
+                <select
+                  value={audienceTargetValue}
+                  onChange={(e) => setAudienceTarget(e.target.value)}
+                >
+                  <option value="">Select a {audienceScope === 'Specific Faculty' ? 'faculty' : 'department'}</option>
+                  {targetOptions.map((option) => <option key={option.label} value={option.label}>{option.label}</option>)}
+                </select>
+              </label>
+            )}
+          </>
+        )}
       </div>
 
       <div className="event-content">
@@ -276,6 +385,7 @@ export default function Events() {
       {viewing && <ItemDetailsDialog item={viewing} fields={[
         { label: 'Date', value: eventDetailDate(viewing.when, { month: 'numeric', day: 'numeric', year: 'numeric' }) },
         { label: 'Time', value: eventDetailDate(viewing.when, { hour: 'numeric', minute: '2-digit' }).toUpperCase() },
+        { label: 'Audience', value: viewing.audience || '—' },
         { label: 'Status', value: viewing.status },
         { label: 'Venue', value: viewing.venue },
       ]} placeholderIcon="events" onClose={() => setViewing(null)} />}
