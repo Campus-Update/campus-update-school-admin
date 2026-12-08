@@ -237,7 +237,9 @@ function EventEditor({ item, onBack, onSave }) {
               <select value={audienceScope} onChange={(e) => changeAudienceScope(e.target.value)}>
                 {(role === 'college'
                   ? ['Entire College', 'Specific Faculty', 'Specific Department']
-                  : ['Entire Faculty', 'Specific Department']
+                  : role === 'faculty'
+                    ? ['Entire Faculty', 'Specific Department']
+                    : ['Entire Department']
                 ).map((scope) => <option key={scope}>{scope}</option>)}
               </select>
             </label>

@@ -3,6 +3,7 @@ import { FormModal, Modal } from './Modal.jsx';
 import { AreaField, CheckField, SelectField, StatusField, TextField } from './Fields.jsx';
 import { AUDIENCES, CATEGORIES, CONTENT_TYPES, PRIORITIES, ROLES } from '../data/metrics.js';
 import { isEmail } from '../lib/format.js';
+import { Icon } from './Icons.jsx';
 
 const focusFirstError = () =>
   requestAnimationFrame(() => document.querySelector('.modal [aria-invalid="true"]')?.focus());
@@ -113,7 +114,12 @@ export function CalendarModal({ item, onClose, onSave }) {
 }
 
 /* ---------- Administrators ---------- */
-export function AdminModal({ item, existing, institutionName, onClose, onSave }) {
+const ADMIN_ROLES = [
+  { label: 'Faculty administrator', api: 'FacultyAdmin', scope: 'faculty' },
+  { label: 'Department administrator', api: 'DepartmentAdmin', scope: 'department' },
+];
+
+export function AdminModal({ item, existing, institutionName, audiences = [], onClose, onSave }) {
   const editing = !!item;
   const [firstName = '', ...lastNameParts] = (item?.name || '').split(/\s+/);
   const { v, set, errors, submit } = useFormState(
@@ -124,8 +130,10 @@ export function AdminModal({ item, existing, institutionName, onClose, onSave })
       role: item.role,
       scope: item.scope,
       status: item.status,
+      scopeKind: (ADMIN_ROLES.find((r) => r.label === item.role) || {}).scope || '',
+      scopeFaculty: item.facultyId || '',
       lastActive: item.lastActive,
-    } : { firstName: '', lastName: '', email: '', role: '', scope: '', status: 'Active', lastActive: null },
+    } : { firstName: '', lastName: '', email: '', role: '', scope: '', scopeFaculty: '', scopeKind: '', scopeName: '', status: 'Active', lastActive: null, password: '' },
     (s) => clean({
       firstName: s.firstName.trim().length < 1 ? 'Enter the administrator’s first name.' : undefined,
       lastName: s.lastName.trim().length < 1 ? 'Enter the administrator’s last name.' : undefined,
@@ -135,18 +143,30 @@ export function AdminModal({ item, existing, institutionName, onClose, onSave })
           ? 'An administrator with this email already exists.'
           : undefined,
       role: !s.role ? 'Select an administrator role.' : undefined,
+      password: editing ? undefined : (s.password || '').length < 12 ? 'Set a temporary password of at least 12 characters.' : undefined,
+      scope: (ADMIN_ROLES.find((r) => r.label === s.role) || {}).scope && !s.scope
+        ? 'Choose the faculty or department this administrator covers.' : undefined,
     }),
     (s) => onSave({
+      firstName: s.firstName.trim(),
+      lastName: s.lastName.trim(),
       name: `${s.firstName.trim()} ${s.lastName.trim()}`,
       email: s.email.trim(),
       role: s.role,
-      scope: s.scope.trim(),
-      status: s.status,
-      lastActive: s.lastActive,
+      apiRole: (ADMIN_ROLES.find((r) => r.label === s.role) || {}).api || 'FacultyAdmin',
+      facultyId: s.scopeKind === 'faculty' ? s.scope : (s.scopeFaculty || null),
+      departmentId: s.scopeKind === 'department' ? s.scope : null,
+      scopeName: s.scopeName || '',
+      password: s.password,
+      status: 'Active',
     }),
   );
+  const scopeKind = (ADMIN_ROLES.find((r) => r.label === v.role) || {}).scope || '';
+  const scopeOptions = scopeKind === 'faculty'
+    ? audiences.filter((o) => o.facultyId && !o.departmentId).map((o) => ({ id: o.facultyId, label: o.label }))
+    : audiences.filter((o) => o.departmentId && !o.programmeId).map((o) => ({ id: o.departmentId, facultyId: o.facultyId, label: o.label }));
   return (
-    <FormModal title={editing ? 'Edit Administrator' : 'Add administrator'} onClose={onClose} onSubmit={submit} submitLabel={editing ? 'Save Changes' : 'Add administrator'} size={editing ? 'admin-edit' : 'admin'}>
+    <FormModal title={editing ? 'Edit Administrator' : 'Send invite'} onClose={onClose} onSubmit={submit} submitLabel={editing ? 'Save Changes' : 'Send invite'} size={editing ? 'admin-edit' : 'admin'}>
       <p className="admin-modal-subtitle">
         {editing ? 'Update administrator details' : `They can publish only for ${institutionName}.`}
       </p>
@@ -154,8 +174,24 @@ export function AdminModal({ item, existing, institutionName, onClose, onSave })
         <TextField label="Full name *" value={v.firstName} placeholder="e.g. Aisha" autoComplete="given-name" onChange={(x) => set({ firstName: x })} error={errors.firstName} />
         <TextField label="Last Name *" value={v.lastName} placeholder="e.g. Bello" autoComplete="family-name" onChange={(x) => set({ lastName: x })} error={errors.lastName} />
         <TextField label="Email Address *" type="email" full value={v.email} placeholder="Enter email address" onChange={(x) => set({ email: x })} error={errors.email} autoComplete="off" />
-        <SelectField label="Role *" full value={v.role} options={ROLES} placeholder="Select a role" onChange={(x) => set({ role: x })} error={errors.role} />
-        <TextField label="Scope" full value={v.scope} placeholder="e.g FOCIT" onChange={(x) => set({ scope: x })} hint="What this administrator is allowed to publish, and to whom." />
+        <SelectField label="Role *" full value={v.role} options={ADMIN_ROLES.map((r) => r.label)} placeholder="Select a role" onChange={(x) => set({ role: x, scope: '', scopeFaculty: '', scopeName: '' })} error={errors.role} />
+        {scopeKind ? (
+          <SelectField
+            label={scopeKind === 'faculty' ? 'Faculty *' : 'Department *'}
+            full
+            value={v.scope}
+            options={scopeOptions.map((o) => o.label)}
+            placeholder={scopeKind === 'faculty' ? 'Select a faculty' : 'Select a department'}
+            onChange={(x) => {
+              const picked = scopeOptions.find((o) => o.label === x) || {};
+              set({ scope: picked.id || '', scopeFaculty: picked.facultyId || '', scopeName: x, scopeKind });
+            }}
+            error={errors.scope}
+          />
+        ) : null}
+        {editing
+          ? null
+          : <TextField label="Temporary password *" full value={v.password} placeholder="At least 12 characters" hint="Give this to the administrator. They sign in with their email." onChange={(x) => set({ password: x })} error={errors.password} autoComplete="new-password" />}
       </div>
     </FormModal>
   );
@@ -168,26 +204,35 @@ export function AdminSuccessModal({ item, onClose }) {
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(item.createdAt));
+  }).format(item.createdAt ? new Date(item.createdAt) : new Date());
 
   return (
     <Modal title="Administrator Added Successfully" onClose={onClose} size="admin-success" hideHeader>
       <div className="admin-success">
         <div className="admin-success-mark"><Icon n="check" s={44} w={2.5} /></div>
-        <h2>Administrator Added Successfully</h2>
+        <h2>Invite ready to send</h2>
         <p className="admin-success-copy">
-          {item.name} has been added to this device’s administrator list. Invitation email delivery isn’t available in this build.
+          {item.name} now has an administrator account for this institution. Share the temporary password below — they sign in with their email on the school admin login.
         </p>
         <dl className="admin-success-details">
           <div><dt>Name</dt><dd>{item.name}</dd></div>
           <div><dt>Email</dt><dd>{item.email}</dd></div>
           <div><dt>Role</dt><dd>{item.role.replace(/\b\w/g, (letter) => letter.toUpperCase())}</dd></div>
           <div><dt>Status</dt><dd className="admin-success-active">{item.status}</dd></div>
+          {item.password ? <div><dt>Temporary password</dt><dd>{item.password}</dd></div> : null}
           <div><dt>Added on</dt><dd>{addedOn}</dd></div>
         </dl>
         <div className="admin-success-actions">
           <button type="button" className="btn btn-line" onClick={onClose}>Close</button>
-          <button type="button" className="btn btn-primary" onClick={onClose}>Back to user management</button>
+          {item.email ? (
+            <a
+              className="btn btn-primary"
+              href={`mailto:${item.email}?subject=${encodeURIComponent('You have been invited to Campus Update')}&body=${encodeURIComponent(`Hello ${item.name},\n\nYou have been invited as ${item.role} for this institution on Campus Update.\n\nSign in at the school admin login with:\nEmail: ${item.email}\nTemporary password: ${item.password || ''}\n\nPlease change your password after signing in.`)}`}
+            >
+              Email the invite
+            </a>
+          ) : null}
+          <button type="button" className="btn btn-line" onClick={onClose}>Back to user management</button>
         </div>
       </div>
     </Modal>

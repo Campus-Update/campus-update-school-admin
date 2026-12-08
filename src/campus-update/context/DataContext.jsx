@@ -3,9 +3,9 @@ import { usePersistentState } from '../lib/storage.js';
 import { nextId } from '../lib/format.js';
 import {
   DEFAULT_INSTITUTION, DEFAULT_PREFS, DEFAULT_PROFILE,
-  makeAdmins, makeAlerts,
+  makeAlerts,
 } from '../data/seed.js';
-import { authApi, calendarApi, contentApi, departmentsApi, mediaApi, schoolsApi } from '../../lib/api.js';
+import { adminsApi, authApi, calendarApi, contentApi, departmentsApi, mediaApi, schoolsApi } from '../../lib/api.js';
 
 const Ctx = createContext(null);
 export const useData = () => useContext(Ctx);
@@ -21,6 +21,7 @@ const calendarFromApi = (c) => ({
   date: (c.publishedAt || '').slice(0, 10),
   category: c.academicSession || 'General',
   imageUrl: c.imageUrl || null,
+  apiStatus: c.status,
   status: c.status === 'Draft' ? 'Draft' : c.status === 'Submitted' || c.status === 'PendingApproval' ? 'Pending' : c.status === 'Published' ? 'Live' : c.isOfficial ? 'Live' : 'Archived',
 });
 
@@ -80,6 +81,21 @@ const toApi = (r, withType, institutionId, audienceOpts) => {
   return body;
 };
 
+// Contract §17: administrator rows come from /admin/administrators.
+const ADMIN_ROLE_LABEL = { FacultyAdmin: 'Faculty administrator', DepartmentAdmin: 'Department administrator', CourseRep: 'Course representative', SchoolAdmin: 'Institution administrator', LeadSchoolAdmin: 'Lead administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', Staff: 'Staff', Student: 'Student', SuperAdmin: 'Platform administrator' };
+const adminFromApi = (a) => ({
+  id: a.id,
+  name: `${a.firstName || ''} ${a.lastName || ''}`.trim() || a.email,
+  email: a.email,
+  role: ADMIN_ROLE_LABEL[a.role] || a.role,
+  apiRole: a.role,
+  facultyId: a.facultyId || null,
+  departmentId: a.departmentId || null,
+  status: a.isActive === false ? 'Deactivated' : 'Active',
+  lastActive: a.lastActiveAt || null,
+  createdAt: a.createdAt || null,
+});
+
 function useLocalCollection(key, seed) {
   const [rows, setRows] = usePersistentState(key, seed);
   return useMemo(
@@ -102,7 +118,6 @@ export function DataProvider({ children }) {
   const audienceRef = useRef([]);
   const [calendarRows, setCalendarRows] = useState([]);
   const [calendarError, setCalendarError] = useState(false);
-  const admins = useLocalCollection('admins', makeAdmins);
   const alerts = useLocalCollection('alerts', makeAlerts);
   const [profile, setProfileState] = usePersistentState('profile', DEFAULT_PROFILE);
   const [institution, setInstitution] = usePersistentState('institution', DEFAULT_INSTITUTION);
@@ -116,6 +131,49 @@ export function DataProvider({ children }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToastMsg(''), 2400);
   }, []);
+
+  // Contract §17: delegated administrators live on the server, not in this browser.
+  const [adminRows, setAdminRows] = useState([]);
+  const [adminsLoaded, setAdminsLoaded] = useState(false);
+  const adminInstitution = useRef('');
+  const loadAdmins = useCallback((institutionId) => {
+    if (!institutionId) return Promise.resolve();
+    adminInstitution.current = institutionId;
+    return adminsApi.list(institutionId)
+      .then((rows) => setAdminRows((Array.isArray(rows) ? rows : (rows && rows.items) || []).map(adminFromApi)))
+      .catch((e) => toast(`Administrators failed to load: ${e.message}`))
+      .finally(() => setAdminsLoaded(true));
+  }, [toast]);
+  const admins = useMemo(() => ({
+    rows: adminRows,
+    loaded: adminsLoaded,
+    reload: () => loadAdmins(adminInstitution.current),
+    add: (r) => {
+      if (!adminInstitution.current) return Promise.reject(new Error('No institution is linked to this account.'));
+      return adminsApi.create({
+        email: r.email,
+        password: r.password,
+        firstName: r.firstName,
+        lastName: r.lastName,
+        role: r.apiRole,
+        institutionId: adminInstitution.current,
+        facultyId: r.facultyId || null,
+        departmentId: r.departmentId || null,
+      }).then((created) => loadAdmins(adminInstitution.current).then(() => created));
+    },
+    update: (id, patch) => {
+      // The API treats PATCH as a full write: role + faculty/department must be repeated.
+      const current = adminRows.find((x) => x.id === id) || {};
+      const body = {
+        role: patch.apiRole || current.apiRole || 'FacultyAdmin',
+        facultyId: (patch.facultyId !== undefined ? patch.facultyId : current.facultyId) || null,
+        departmentId: (patch.departmentId !== undefined ? patch.departmentId : current.departmentId) || null,
+      };
+      if (patch.status) body.isActive = patch.status === 'Active';
+      setAdminRows((c) => c.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+      return adminsApi.update(id, body).then(() => loadAdmins(adminInstitution.current));
+    },
+  }), [adminRows, adminsLoaded, loadAdmins]);
 
   const loadContent = useCallback(() => {
     contentApi
@@ -150,7 +208,7 @@ export function DataProvider({ children }) {
           eventsEnabled: p.eventsEnabled,
           advertisementsEnabled: p.advertisementsEnabled,
         };
-        // Real academic tree → flat audience options (faculties → departments → programmes → levels).
+        // Real academic tree → audience options stop at department level (Trello: Remove Programme).
         departmentsApi
           .list()
           .then((depts) => {
@@ -159,16 +217,14 @@ export function DataProvider({ children }) {
             (Array.isArray(depts) ? depts : []).forEach((d) => {
               if (d.facultyName && !seenFac.has(d.facultyId)) { seenFac.add(d.facultyId); opts.push({ label: d.facultyName, facultyId: d.facultyId }); }
               opts.push({ label: d.name, facultyId: d.facultyId, departmentId: d.id });
-              (d.programmes || []).forEach((pr) => {
-                opts.push({ label: pr.name, facultyId: d.facultyId, departmentId: d.id, programmeId: pr.id });
-                (pr.levels || []).forEach((l) => opts.push({ label: `${pr.name} · ${l.name}`, facultyId: d.facultyId, departmentId: d.id, programmeId: pr.id, academicLevelId: l.id }));
-              });
+
             });
             const uniq = opts.filter((o, i) => opts.findIndex((x) => x.label === o.label) === i);
             setAudienceOptions(uniq);
             audienceRef.current = uniq;
           })
           .catch((e) => toast(`Audience options failed to load: ${e.message}`));
+        loadAdmins(p.institutionId);
         if (p.institutionId) {
           calendarApi.manage(p.institutionId)
             .then((rows) => {
@@ -360,6 +416,41 @@ export function DataProvider({ children }) {
           toast('Calendar submitted for approval.');
           return true;
         } catch (e) { toast(`Submit failed: ${e.message}`); return false; }
+      },
+      reload: async () => {
+        const institutionId = acadRef.current.institutionId;
+        if (!institutionId) return;
+        try {
+          const rows = await calendarApi.manage(institutionId);
+          setCalendarRows((Array.isArray(rows) ? rows : []).map(calendarFromApi));
+          setCalendarError(false);
+        } catch { setCalendarError(true); }
+      },
+      // Contract §17: Lead or SuperAdmin publish a submitted calendar; reject needs a reason.
+      publish: async (id) => {
+        try {
+          await calendarApi.publish(id);
+          toast('Calendar published.');
+          const institutionId = acadRef.current.institutionId;
+          if (institutionId) {
+            const rows = await calendarApi.manage(institutionId);
+            setCalendarRows((Array.isArray(rows) ? rows : []).map(calendarFromApi));
+          }
+          return true;
+        } catch (e) { toast(`Publish failed: ${e.message}`); return false; }
+      },
+      reject: async (id, reason) => {
+        if (!reason || !reason.trim()) { toast('A reason is required to reject.'); return false; }
+        try {
+          await calendarApi.reject(id, reason.trim());
+          toast('Calendar sent back to the administrator.');
+          const institutionId = acadRef.current.institutionId;
+          if (institutionId) {
+            const rows = await calendarApi.manage(institutionId);
+            setCalendarRows((Array.isArray(rows) ? rows : []).map(calendarFromApi));
+          }
+          return true;
+        } catch (e) { toast(`Reject failed: ${e.message}`); return false; }
       },
       unpublish: async (id) => {
         try {

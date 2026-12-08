@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://campus-update-api-staging-182508374043.us-east1.run.app/api/:path*"
+      "destination": "https://campus-update-api-production-182508374043.us-east1.run.app/api/:path*"
     },
     {
       "source": "/(.*)",

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import LoginPage from './components/school/LoginPage.jsx'
+import ResetPasswordPage from './components/school/ResetPasswordPage.jsx'
 import OverviewPage from './components/school/OverviewPage.jsx'
 import ModulePage from './components/school/ModulePage.jsx'
 import { DataProvider } from './campus-update/context/DataContext.jsx'
@@ -63,6 +64,8 @@ function SchoolAdminApp({ onLogout }) {
 }
 
 export default function App() {
+  // Invite links land on a real path (/reset-password?email=...&code=...), not a hash route.
+  if (/^\/reset-password\/?$/i.test(window.location.pathname)) return <ResetPasswordPage />
   const [authed, setAuthed] = useState(() => !!getAuth())
   if (!authed) return <LoginPage onLoggedIn={() => setAuthed(true)} />
   const logout = () => {

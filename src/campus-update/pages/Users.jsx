@@ -10,37 +10,36 @@ import { useData } from '../context/DataContext.jsx';
 import { initials, relativeTime } from '../lib/format.js';
 
 export default function Users() {
-  const { admins, institution, toast } = useData();
+  const { admins, institution, audienceOptions = [], toast } = useData();
   const [modal, setModal] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [deactivating, setDeactivating] = useState(null);
   const [suspending, setSuspending] = useState(null);
 
+  const scopeName = (r) => {
+    if (r.departmentId) return (audienceOptions.find((o) => o.departmentId === r.departmentId && !o.programmeId) || {}).label || '—';
+    if (r.facultyId) return (audienceOptions.find((o) => o.facultyId === r.facultyId && !o.departmentId) || {}).label || '—';
+    return 'Entire institution';
+  };
+
   const activate = (admin) => {
-    admins.update(admin.id, {
-      status: 'Active',
-      activatedAt: new Date().toISOString(),
-    });
-    toast('Administrator activated');
+    admins.update(admin.id, { status: 'Active' })
+      .then(() => toast('Administrator activated'))
+      .catch((e) => toast(`Could not activate: ${e.message}`));
   };
 
   const deactivate = (admin, reason) => {
-    admins.update(admin.id, {
-      status: 'Deactivated',
-      deactivatedAt: new Date().toISOString(),
-      deactivationReason: reason,
-    });
     setDeactivating(null);
-    toast('Administrator deactivated');
+    admins.update(admin.id, { status: 'Deactivated', deactivationReason: reason })
+      .then(() => toast('Administrator deactivated'))
+      .catch((e) => toast(`Could not deactivate: ${e.message}`));
   };
 
   const suspend = (admin) => {
-    admins.update(admin.id, {
-      status: 'Suspended',
-      suspendedAt: new Date().toISOString(),
-    });
     setSuspending(null);
-    toast('Administrator suspended');
+    admins.update(admin.id, { status: 'Suspended' })
+      .then(() => toast('Administrator suspended — sign-in blocked'))
+      .catch((e) => toast(`Could not suspend: ${e.message}`));
   };
 
   const columns = [
@@ -48,7 +47,11 @@ export default function Users() {
       <div className="adm"><span className="avatar-i" aria-hidden="true">{initials(r.name)}</span><div><b>{r.name}</b><small>{r.email}</small></div></div>
     ) },
     { key: 'role', label: 'Role', sort: true },
-    { key: 'scope', label: 'Scope', sort: true },
+    {
+      key: 'scope', label: 'Scope', sort: true,
+      sortValue: (r) => scopeName(r),
+      render: (r) => scopeName(r),
+    },
     { key: 'status', label: 'Status', sort: true, render: (r) => <StatusPill status={r.status} /> },
     { key: 'lastActive', label: 'Last active', sort: true, sortValue: (r) => (r.lastActive ? new Date(r.lastActive).getTime() : 0), render: (r) => relativeTime(r.lastActive) },
     {
@@ -66,7 +69,7 @@ export default function Users() {
     },
   ];
 
-  const add = <button type="button" className="btn btn-primary" onClick={() => setModal({})}><Icon n="plus" s={20} w={1.5} />Add new administrator</button>;
+  const add = <button type="button" className="btn btn-primary" onClick={() => setModal({})}><Icon n="plus" s={20} w={1.5} />Send invite</button>;
 
   return (
     <div>
@@ -81,18 +84,20 @@ export default function Users() {
           : <AdminModal
             item={modal.item}
             existing={admins.rows}
+            audiences={audienceOptions}
             institutionName={institution.name}
             onClose={() => setModal(null)}
             onSave={(data) => {
               if (modal.item) {
-                admins.update(modal.item.id, data);
-                toast('Changes saved');
+                admins.update(modal.item.id, data)
+                  .then(() => toast('Changes saved'))
+                  .catch((e) => toast(`Could not save: ${e.message}`));
                 setModal(null);
                 return;
               }
-              const created = { ...data, status: 'Active', lastActive: null, createdAt: new Date().toISOString() };
-              admins.add(created);
-              setModal({ success: created });
+              admins.add(data)
+                .then((created) => setModal({ success: { ...created, role: data.role, password: data.password } }))
+                .catch((e) => toast(`Could not add administrator: ${e.message}`));
             }}
           />
       )}

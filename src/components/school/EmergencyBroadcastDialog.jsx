@@ -123,7 +123,10 @@ export default function EmergencyBroadcastDialog({ institutionName, onClose, onS
               <button type="button" className="btn btn-line" onClick={onClose}>Cancel</button>
               <button type="submit" className="btn btn-danger"><Icon n="mega" s={15} />Send broadcast</button>
             </div>
-          </form>
+                <p className="admin-audience-note" style={{ margin: '8px 0 0', fontSize: 13, color: '#6B7280' }}>
+        Audience: all active students and staff at this institution. This alert bypasses notification preferences.
+      </p>
+</form>
         </Modal>
       )}
       {stage === 'confirm' && (

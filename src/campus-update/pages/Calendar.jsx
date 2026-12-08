@@ -5,7 +5,7 @@ import RowMenu from '../components/RowMenu.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import ItemDetailsDialog from '../components/ItemDetailsDialog.jsx';
 import { StatusPill } from '../components/Pills.jsx';
-import { ConfirmDialog } from '../components/Modal.jsx';
+import { ConfirmDialog, Modal } from '../components/Modal.jsx';
 import { useData } from '../context/DataContext.jsx';
 import { CATEGORIES } from '../data/metrics.js';
 import { fmtShort, toDate } from '../lib/format.js';
@@ -178,6 +178,9 @@ export default function Calendar() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [rejecting, setRejecting] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const pending = calendar.rows.filter((r) => r.apiStatus === 'PendingApproval');
   const rows = [...calendar.rows].sort((a, b) => toDate(a.date) - toDate(b.date));
 
   const columns = [
@@ -229,8 +232,55 @@ export default function Calendar() {
         {calendar.error && <div className="note"><span><b>Could not load calendars from the staging API.</b> Refresh the page or try again shortly.</span></div>}
         {add}
       </div>
+      {pending.length > 0 && (
+        <section className="card" aria-label="Calendars waiting for your decision" style={{ marginBottom: 18 }}>
+          <div className="toolbar" style={{ marginBottom: 0 }}>
+            <div>
+              <b>Calendars waiting for your decision</b>
+              <div style={{ color: '#6B7280', fontSize: 13 }}>{pending.length} submitted by an administrator. Publish it, or send it back with a reason.</div>
+            </div>
+          </div>
+          {pending.map((c) => (
+            <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '12px 0', borderTop: '1px solid #E5E7EB' }}>
+              <div>
+                <b>{c.title}</b>
+                <div style={{ color: '#6B7280', fontSize: 13 }}>{c.category} · submitted for review</div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn btn-line" onClick={() => { setRejecting(c); setRejectReason(''); }}>Reject</button>
+                <button type="button" className="btn btn-primary" onClick={() => calendar.publish(c.id)}>Publish</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
       <DataTable caption="Academic calendar" columns={columns} rows={rows} empty={<EmptyState title="No dates yet" text="Add the first date for this academic session." action={add} />} />
       {del && <ConfirmDialog title="Delete this draft?" text={`“${del.title}” will be permanently removed.`} confirmLabel="Delete" danger onConfirm={async () => { if (await calendar.remove(del.id)) toast('Draft deleted'); setDel(null); }} onClose={() => setDel(null)} />}
+      {rejecting && (
+        <Modal title="Send this calendar back?" onClose={() => setRejecting(null)} size="sm">
+          <div className="modal-b">
+            <p className="confirm-text">Tell the administrator what needs changing. The reason is required.</p>
+            <textarea
+              className="input"
+              rows={3}
+              value={rejectReason}
+              placeholder="e.g. The session dates are wrong."
+              onChange={(e) => setRejectReason(e.target.value)}
+            />
+          </div>
+          <div className="modal-f">
+            <button type="button" className="btn btn-line" onClick={() => setRejecting(null)}>Cancel</button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={async () => {
+                const ok = await calendar.reject(rejecting.id, rejectReason);
+                if (ok) setRejecting(null);
+              }}
+            >Reject calendar</button>
+          </div>
+        </Modal>
+      )}
       {viewing && <ItemDetailsDialog item={viewing} fields={[
         { label: 'Date', value: viewing.date ? new Intl.DateTimeFormat(undefined, { month: 'numeric', day: 'numeric', year: 'numeric' }).format(toDate(viewing.date)) : '—' },
         { label: 'Status', value: viewing.status },
