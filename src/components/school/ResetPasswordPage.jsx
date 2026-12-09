@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { LogoMark } from './Icons.jsx';
 import { authApi } from '../../lib/api.js';
+import PasswordInput from './PasswordInput.jsx';
 
 // Invite / reset link: /reset-password?email=...&code=...
 // Also accepts the values after the hash (#/reset-password?email=...&code=...).
@@ -83,9 +84,8 @@ export default function ResetPasswordPage() {
               </div>
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-medium leading-5 text-[#374151]" htmlFor="rp-pass">New password</label>
-                <input
+                <PasswordInput
                   id="rp-pass"
-                  type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className={fieldClass}
@@ -95,9 +95,8 @@ export default function ResetPasswordPage() {
               </div>
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-medium leading-5 text-[#374151]" htmlFor="rp-confirm">Confirm new password</label>
-                <input
+                <PasswordInput
                   id="rp-confirm"
-                  type="password"
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
                   className={fieldClass}

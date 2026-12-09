@@ -30,6 +30,7 @@ const P = {
   save: <g><path d="M5 3h12l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M7 3v6h10V3M7 21v-8h10v8" /></g>,
   send: <g><path d="M22 2 11 13" /><path d="m22 2-7 20-4-9-9-4z" /></g>,
   eye: <g><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></g>,
+  'eye-off': <g><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /><path d="M3 3l18 18" /></g>,
   edit: <g><path d="m15 5 4 4M4 20l4.2-.8L19 8.4a2.1 2.1 0 0 0-3-3L5.2 16.2z" /><path d="M14 20h7" /></g>,
   trash: <g><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3" /></g>,
   check: <path d="m5 12 4 4L19 6" />,

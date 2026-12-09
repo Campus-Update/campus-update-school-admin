@@ -23,21 +23,21 @@ export default function Users() {
   };
 
   const activate = (admin) => {
-    admins.update(admin.id, { status: 'Active' })
+    admins.update(admin.id, { isActive: true })
       .then(() => toast('Administrator activated'))
       .catch((e) => toast(`Could not activate: ${e.message}`));
   };
 
   const deactivate = (admin, reason) => {
     setDeactivating(null);
-    admins.update(admin.id, { status: 'Deactivated', deactivationReason: reason })
+    admins.update(admin.id, { isActive: false })
       .then(() => toast('Administrator deactivated'))
       .catch((e) => toast(`Could not deactivate: ${e.message}`));
   };
 
   const suspend = (admin) => {
     setSuspending(null);
-    admins.update(admin.id, { status: 'Suspended' })
+    admins.update(admin.id, { isActive: false })
       .then(() => toast('Administrator suspended — sign-in blocked'))
       .catch((e) => toast(`Could not suspend: ${e.message}`));
   };

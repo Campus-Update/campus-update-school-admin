@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Icon } from './Icons.jsx';
 import { STATUSES } from '../data/metrics.js';
 
@@ -15,15 +15,29 @@ function Wrap({ id, label, error, hint, full, children }) {
 
 export function TextField({ label, value, onChange, error, hint, disabled, lock, full, type = 'text', placeholder, autoComplete, name }) {
   const id = useId();
+  const [show, setShow] = useState(false);
+  const isPassword = type === 'password';
   return (
     <Wrap id={id} label={label} error={error} hint={hint} full={full}>
       <div className={'inp' + (disabled ? ' dis' : '') + (error ? ' bad' : '')}>
         <input
-          id={id} name={name} type={type} value={value} disabled={disabled} placeholder={placeholder} autoComplete={autoComplete}
+          id={id} name={name} type={isPassword && show ? 'text' : type} value={value} disabled={disabled} placeholder={placeholder} autoComplete={autoComplete}
           onChange={(e) => onChange?.(e.target.value)}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={error || hint ? id + '-d' : undefined}
         />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setShow((v) => !v)}
+            aria-label={show ? 'Hide password' : 'Show password'}
+            aria-pressed={show}
+            title={show ? 'Hide password' : 'Show password'}
+            style={{ border: 0, background: 'none', padding: 0, display: 'flex', alignItems: 'center', cursor: 'pointer', color: '#6b7280' }}
+          >
+            {show ? <Icon n="eye-off" s={16} w={1.5} c="#6b7280" /> : <Icon n="eye" s={16} w={1.5} c="#6b7280" />}
+          </button>
+        )}
         {lock && <Icon n="lock" s={16} w={1.5} c="#6b7280" />}
       </div>
     </Wrap>
