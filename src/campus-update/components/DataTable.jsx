@@ -36,7 +36,7 @@ export default function DataTable({ caption, columns, rows, pageSize = 10, pager
     <>
       <div className="tcard">
         <div className="scroll" tabIndex={0} role="region" aria-label={caption}>
-          <table>
+          <table data-cards="true">
             <caption className="sr-only">{caption}</caption>
             <thead>
               <tr>
@@ -64,7 +64,9 @@ export default function DataTable({ caption, columns, rows, pageSize = 10, pager
               {slice.map((row) => (
                 <tr key={row.id}>
                   {columns.map((c) => (
-                    <td key={c.key}>{c.render ? c.render(row) : row[c.key]}</td>
+                    <td key={c.key} data-label={c.label}>
+                      {c.render ? c.render(row) : row[c.key]}
+                    </td>
                   ))}
                 </tr>
               ))}

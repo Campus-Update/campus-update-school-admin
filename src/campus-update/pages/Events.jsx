@@ -19,7 +19,7 @@ function EventEditor({ item, onBack, onSave }) {
   const { audienceOptions, profile, institution } = useData();
   const role = getAudienceRole(profile);
   const audiences = useMemo(() => getAudienceOptions(profile, audienceOptions), [profile, audienceOptions]);
-  const defaultScope = role === 'college' ? 'Entire College' : role === 'faculty' ? 'Entire Faculty' : 'Entire Department';
+  const defaultScope = role === 'institution' ? 'Entire Institution' : role === 'college' ? 'Entire College' : role === 'faculty' ? 'Entire Faculty' : 'Entire Department';
   const editing = !!item;
   const [audienceScope, setAudienceScope] = useState(defaultScope);
   const [audienceTarget, setAudienceTarget] = useState(item?.audience || '');
@@ -52,7 +52,9 @@ function EventEditor({ item, onBack, onSave }) {
   const audienceTargetValue = audienceTarget || (
     audienceScope === 'Entire Faculty' ? audiences.assignedFaculty?.label || '' : ''
   );
-  const selectedAudience = role === 'department'
+  const selectedAudience = role === 'institution'
+    ? audiences.college
+    : role === 'department'
     ? assignedAudience
     : audienceScope === 'Entire College'
       ? audiences.college
@@ -60,7 +62,8 @@ function EventEditor({ item, onBack, onSave }) {
         ? audiences.assignedFaculty
         : targetOptions.find((option) => option.label === audienceTargetValue);
   const audienceReady = !!selectedAudience && (
-    selectedAudience.label === audiences.college.label
+    role === 'institution'
+    || selectedAudience.label === audiences.college.label
     || (role === 'faculty' && audienceScope === 'Entire Faculty' && !!selectedAudience.facultyId)
     || (!!selectedAudience.departmentId && audienceScope !== 'Specific Faculty')
     || (!!selectedAudience.facultyId && audienceScope === 'Specific Faculty')
@@ -222,11 +225,15 @@ function EventEditor({ item, onBack, onSave }) {
           </select>
         </label>
 
-        {role === 'department' ? (
+        {role === 'institution' || role === 'department' ? (
           <div className="event-audience-fixed event-field-full">
             <div>
-              <b>Entire Department</b>
-              <span>{assignedAudience?.label || 'Your department assignment is unavailable'}</span>
+              <b>{role === 'institution' ? 'Entire Institution' : 'Entire Department'}</b>
+              <span>
+                {role === 'institution'
+                  ? (institution?.name || 'Your institution')
+                  : (assignedAudience?.label || 'Your department assignment is unavailable')}
+              </span>
             </div>
             <span className="event-fixed-badge">Fixed audience</span>
           </div>

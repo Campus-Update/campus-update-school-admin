@@ -150,9 +150,9 @@ export function DataProvider({ children }) {
     reload: () => loadAdmins(adminInstitution.current),
     add: (r) => {
       if (!adminInstitution.current) return Promise.reject(new Error('No institution is linked to this account.'));
-      return adminsApi.create({
+      return adminsApi.invite({
         email: r.email,
-        password: r.password,
+        password: null,
         firstName: r.firstName,
         lastName: r.lastName,
         role: r.apiRole,

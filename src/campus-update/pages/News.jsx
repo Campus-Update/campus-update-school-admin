@@ -113,7 +113,7 @@ function ArticleEditor({ item, onBack, onSave }) {
   const { audienceOptions, profile, institution } = useData();
   const role = getAudienceRole(profile);
   const audiences = useMemo(() => getAudienceOptions(profile, audienceOptions), [profile, audienceOptions]);
-  const defaultScope = role === 'college' ? 'Entire College' : role === 'faculty' ? 'Entire Faculty' : 'Entire Department';
+  const defaultScope = role === 'institution' ? 'Entire Institution' : role === 'college' ? 'Entire College' : role === 'faculty' ? 'Entire Faculty' : 'Entire Department';
   const editing = !!item;
   const [audienceScope, setAudienceScope] = useState(defaultScope);
   const [audienceTarget, setAudienceTarget] = useState(item?.audience || '');
@@ -154,7 +154,9 @@ function ArticleEditor({ item, onBack, onSave }) {
     : role === 'faculty'
       ? (audienceTarget || audiences.assignedFaculty?.label || '')
       : (audienceTarget || '');
-  const selectedAudience = role === 'department'
+  const selectedAudience = role === 'institution'
+    ? audiences.college
+    : role === 'department'
     ? assignedAudience
     : audienceScope === 'Entire College'
       ? audiences.college
@@ -162,7 +164,8 @@ function ArticleEditor({ item, onBack, onSave }) {
         ? audiences.assignedFaculty
         : targetOptions.find((option) => option.label === defaultTarget);
   const audienceReady = !!selectedAudience && (
-    selectedAudience.label === audiences.college.label
+    role === 'institution'
+    || selectedAudience.label === audiences.college.label
     || (role === 'faculty' && audienceScope === 'Entire Faculty' && !!selectedAudience.facultyId)
     || (!!selectedAudience.departmentId && audienceScope !== 'Specific Faculty')
     || (!!selectedAudience.facultyId && audienceScope === 'Specific Faculty')
@@ -292,11 +295,15 @@ function ArticleEditor({ item, onBack, onSave }) {
           options={ARTICLE_PRIORITIES}
           onChange={(priority) => setArticle((current) => ({ ...current, priority }))}
         />
-        {role === 'department' ? (
+        {role === 'institution' || role === 'department' ? (
           <div className="article-audience-fixed article-field-full">
             <div>
-              <b>Entire Department</b>
-              <span>{assignedAudience?.label || 'Your department assignment is unavailable'}</span>
+              <b>{role === 'institution' ? 'Entire Institution' : 'Entire Department'}</b>
+              <span>
+                {role === 'institution'
+                  ? (institution?.name || 'Your institution')
+                  : (assignedAudience?.label || 'Your department assignment is unavailable')}
+              </span>
             </div>
             <span className="article-fixed-badge">Fixed audience</span>
           </div>

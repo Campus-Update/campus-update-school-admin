@@ -142,5 +142,6 @@ export const emergencyApi = {
 export const adminsApi = {
   list: (institutionId) => api(`/api/v1/admin/administrators?institutionId=${institutionId}`),
   create: (b) => api('/api/v1/admin/administrators', { method: 'POST', body: b }),
+  invite: (b) => api('/api/v1/admin/administrators/invite', { method: 'POST', body: b }),
   update: (id, b) => api(`/api/v1/admin/administrators/${id}`, { method: 'PATCH', body: b }),
 };
