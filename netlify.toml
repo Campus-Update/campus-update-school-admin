@@ -1,15 +1,7 @@
 [build]
-  command = "npm run build"
+  # node scripts/netlify-redirects.mjs --spa writes dist/_redirects with the API
+  # origin for THIS deploy's branch: main -> production API, develop -> staging
+  # API. Do not hardcode the API host here again; netlify.toml redirect rules
+  # take precedence over _redirects and would pin every environment to one API.
+  command = "npm run build && node scripts/netlify-redirects.mjs --spa"
   publish = "dist"
-
-[[redirects]]
-  from = "/api/*"
-  to = "https://campus-update-api-production-182508374043.us-east1.run.app/api/:splat"
-  status = 200
-  force = true
-
-# SPA fallback: the invite/reset link is a real path, not a hash route.
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200

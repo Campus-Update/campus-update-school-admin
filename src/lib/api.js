@@ -91,7 +91,7 @@ export const contentApi = {
   create: (b) => api('/api/v1/content/json', { method: 'POST', body: b }), // JSON route; /content is multipart-only now
   update: (id, b) => api(`/api/v1/content/${id}`, { method: 'PUT', body: b }),
   setStatus: (id, status, reason) => api(`/api/v1/content/${id}/status`, { method: 'PATCH', body: reason ? { status, reason } : { status } }),
-  pendingApproval: () => api('/api/v1/content/pending-approval'),
+  pendingApproval: () => api('/api/v1/admin/content/pending'), // backend renamed this from /content/pending-approval
   remove: (id) => api(`/api/v1/content/${id}`, { method: 'DELETE' }),
 }
 
