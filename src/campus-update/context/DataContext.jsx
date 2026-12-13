@@ -167,10 +167,11 @@ export function DataProvider({ children }) {
       }).then((created) => loadAdmins(adminInstitution.current).then(() => created));
     },
     update: (id, patch) => {
-      // The API treats PATCH as a full write: role + faculty/department must be repeated.
+      // Repeating role makes the API validate scope, so retain every assigned scope ID.
       const current = adminRows.find((x) => x.id === id) || {};
       const body = {
         role: patch.apiRole || current.apiRole || 'FacultyAdmin',
+        collegeId: (patch.collegeId !== undefined ? patch.collegeId : current.collegeId) || null,
         facultyId: (patch.facultyId !== undefined ? patch.facultyId : current.facultyId) || null,
         departmentId: (patch.departmentId !== undefined ? patch.departmentId : current.departmentId) || null,
       };
