@@ -5,7 +5,7 @@ import {
   DEFAULT_INSTITUTION, DEFAULT_PREFS, DEFAULT_PROFILE,
   makeAlerts,
 } from '../data/seed.js';
-import { adminsApi, authApi, calendarApi, contentApi, departmentsApi, mediaApi, schoolsApi } from '../../lib/api.js';
+import { adminsApi, authApi, calendarApi, contentApi, departmentsApi, institutionsApi, mediaApi, schoolsApi } from '../../lib/api.js';
 
 const Ctx = createContext(null);
 export const useData = () => useContext(Ctx);
@@ -91,6 +91,7 @@ const adminFromApi = (a) => ({
   email: a.email,
   role: ADMIN_ROLE_LABEL[a.role] || a.role,
   apiRole: a.role,
+  collegeId: a.collegeId || null,
   facultyId: a.facultyId || null,
   departmentId: a.departmentId || null,
   status: a.isActive === false ? 'Deactivated' : 'Active',
@@ -117,6 +118,7 @@ export function DataProvider({ children }) {
   const [items, setItems] = useState([]);
   const [contentError, setContentError] = useState('');
   const [audienceOptions, setAudienceOptions] = useState([]);
+  const [collegeOptions, setCollegeOptions] = useState([]);
   const audienceRef = useRef([]);
   const [calendarRows, setCalendarRows] = useState([]);
   const [calendarError, setCalendarError] = useState(false);
@@ -159,6 +161,7 @@ export function DataProvider({ children }) {
         lastName: r.lastName,
         role: r.apiRole,
         institutionId: adminInstitution.current,
+        collegeId: r.collegeId || null,
         facultyId: r.facultyId || null,
         departmentId: r.departmentId || null,
       }).then((created) => loadAdmins(adminInstitution.current).then(() => created));
@@ -244,6 +247,15 @@ export function DataProvider({ children }) {
           digest: p.allCampusFeed ?? prev.digest,
         }));
         if (p.institutionId) {
+          institutionsApi
+            .list({ institutionId: p.institutionId })
+            .then((institutions) => {
+              const institutionRow = (Array.isArray(institutions) ? institutions : []).find((row) => row.id === p.institutionId);
+              setCollegeOptions((institutionRow?.colleges || [])
+                .filter((college) => college.isActive !== false)
+                .map((college) => ({ id: college.id, label: college.name })));
+            })
+            .catch((e) => toast(`Colleges failed to load: ${e.message}`));
           schoolsApi
             .list()
             .then((list) => {
@@ -482,7 +494,7 @@ export function DataProvider({ children }) {
   );
 
   const value = {
-    content, events, calendar, admins, alerts, audienceOptions,
+    content, events, calendar, admins, alerts, audienceOptions, collegeOptions,
     profile, setProfile, institution, setInstitution, prefs, setPrefs,
     toast, toastMsg,
   };

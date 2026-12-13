@@ -115,7 +115,7 @@ export function CalendarModal({ item, onClose, onSave }) {
 
 /* ---------- Administrators ---------- */
 const ADMIN_ROLES = [
-  { label: 'College administrator', api: 'CollegeAdmin' },
+  { label: 'College administrator', api: 'CollegeAdmin', scope: 'college' },
   { label: 'Faculty administrator', api: 'FacultyAdmin', scope: 'faculty' },
   { label: 'Department administrator', api: 'DepartmentAdmin', scope: 'department' },
 ];
@@ -128,16 +128,20 @@ function namesFromEmail(email) {
   return { firstName: words[0] || 'New', lastName: words.slice(1).join(' ') || 'Administrator' };
 }
 
-export function AdminModal({ item, existing, institutionName, audiences = [], onClose, onSave }) {
+export function AdminModal({ item, existing, institutionName, audiences = [], colleges = [], onClose, onSave }) {
   const editing = !!item;
   const [firstName = '', ...lastNameParts] = (item?.name || '').split(/\s+/);
   const initialKind = (ADMIN_ROLES.find((r) => r.label === item?.role) || {}).scope || '';
-  const initialOptions = audiences.filter((o) => (initialKind === 'faculty'
-    ? o.facultyId && !o.departmentId
-    : o.departmentId && !o.programmeId));
+  const initialOptions = initialKind === 'college'
+    ? colleges
+    : audiences.filter((o) => (initialKind === 'faculty'
+      ? o.facultyId && !o.departmentId
+      : o.departmentId && !o.programmeId));
   const initialScope = (initialOptions.find((o) => (item?.departmentId
     ? o.departmentId === item.departmentId
-    : item?.facultyId ? o.facultyId === item.facultyId && !o.departmentId : false)) || {}).label || '';
+    : item?.facultyId ? o.facultyId === item.facultyId && !o.departmentId
+      : item?.collegeId ? o.id === item.collegeId
+        : false)) || {}).label || '';
   const { v, set, errors, submit } = useFormState(
     item ? {
       firstName,
@@ -158,13 +162,15 @@ export function AdminModal({ item, existing, institutionName, audiences = [], on
           : undefined,
       role: !s.role ? 'Select an administrator role.' : undefined,
       scope: (ADMIN_ROLES.find((r) => r.label === s.role) || {}).scope && !s.scope
-        ? 'Choose the faculty or department this administrator covers.' : undefined,
+        ? 'Choose the college, faculty, or department this administrator covers.' : undefined,
     }),
     (s) => {
       const kind = (ADMIN_ROLES.find((r) => r.label === s.role) || {}).scope || '';
-      const options = kind === 'faculty'
-        ? audiences.filter((o) => o.facultyId && !o.departmentId)
-        : audiences.filter((o) => o.departmentId && !o.programmeId);
+      const options = kind === 'college'
+        ? colleges
+        : kind === 'faculty'
+          ? audiences.filter((o) => o.facultyId && !o.departmentId)
+          : audiences.filter((o) => o.departmentId && !o.programmeId);
       const picked = options.find((o) => o.label === s.scope) || {};
       return onSave({
         ...namesFromEmail(s.email),
@@ -172,7 +178,8 @@ export function AdminModal({ item, existing, institutionName, audiences = [], on
         email: s.email.trim(),
         role: s.role,
         apiRole: (ADMIN_ROLES.find((r) => r.label === s.role) || {}).api || 'FacultyAdmin',
-        facultyId: picked.facultyId || null,
+        collegeId: kind === 'college' ? (picked.id || null) : null,
+        facultyId: kind === 'college' ? null : picked.facultyId || null,
         departmentId: kind === 'department' ? (picked.departmentId || null) : null,
         scopeName: s.scope || '',
         password: s.password,
@@ -181,9 +188,11 @@ export function AdminModal({ item, existing, institutionName, audiences = [], on
     },
   );
   const scopeKind = (ADMIN_ROLES.find((r) => r.label === v.role) || {}).scope || '';
-  const scopeOptions = scopeKind === 'faculty'
-    ? audiences.filter((o) => o.facultyId && !o.departmentId).map((o) => ({ id: o.facultyId, label: o.label }))
-    : audiences.filter((o) => o.departmentId && !o.programmeId).map((o) => ({ id: o.departmentId, facultyId: o.facultyId, label: o.label }));
+  const scopeOptions = scopeKind === 'college'
+    ? colleges
+    : scopeKind === 'faculty'
+      ? audiences.filter((o) => o.facultyId && !o.departmentId).map((o) => ({ id: o.facultyId, label: o.label }))
+      : audiences.filter((o) => o.departmentId && !o.programmeId).map((o) => ({ id: o.departmentId, facultyId: o.facultyId, label: o.label }));
   return (
     <FormModal title={editing ? 'Edit Administrator' : 'Send invite'} onClose={onClose} onSubmit={submit} submitLabel={editing ? 'Save Changes' : 'Send invite'} size={editing ? 'admin-edit' : 'admin'}>
       <p className="admin-modal-subtitle">
@@ -194,11 +203,11 @@ export function AdminModal({ item, existing, institutionName, audiences = [], on
         <SelectField label="Role *" full value={v.role} options={ADMIN_ROLES.map((r) => r.label)} placeholder="Select a role" onChange={(x) => set({ role: x, scope: '', scopeFaculty: '', scopeName: '' })} error={errors.role} />
         {scopeKind ? (
           <SelectField
-            label={scopeKind === 'faculty' ? 'Faculty *' : 'Department *'}
+            label={scopeKind === 'college' ? 'College *' : scopeKind === 'faculty' ? 'Faculty *' : 'Department *'}
             full
             value={v.scope}
             options={scopeOptions.map((o) => o.label)}
-            placeholder={scopeKind === 'faculty' ? 'Select a faculty' : 'Select a department'}
+            placeholder={scopeKind === 'college' ? 'Select a college' : scopeKind === 'faculty' ? 'Select a faculty' : 'Select a department'}
             onChange={(x) => {
               const picked = scopeOptions.find((o) => o.label === x) || {};
               set({ scope: x, scopeFaculty: picked.facultyId || '', scopeName: x, scopeKind });

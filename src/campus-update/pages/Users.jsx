@@ -10,13 +10,14 @@ import { useData } from '../context/DataContext.jsx';
 import { initials, relativeTime } from '../lib/format.js';
 
 export default function Users() {
-  const { admins, institution, audienceOptions = [], toast } = useData();
+  const { admins, institution, audienceOptions = [], collegeOptions = [], toast } = useData();
   const [modal, setModal] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [deactivating, setDeactivating] = useState(null);
   const [suspending, setSuspending] = useState(null);
 
   const scopeName = (r) => {
+    if (r.collegeId) return (collegeOptions.find((o) => o.id === r.collegeId) || {}).label || '—';
     if (r.departmentId) return (audienceOptions.find((o) => o.departmentId === r.departmentId && !o.programmeId) || {}).label || '—';
     if (r.facultyId) return (audienceOptions.find((o) => o.facultyId === r.facultyId && !o.departmentId) || {}).label || '—';
     return 'Entire institution';
@@ -85,6 +86,7 @@ export default function Users() {
             item={modal.item}
             existing={admins.rows}
             audiences={audienceOptions}
+            colleges={collegeOptions}
             institutionName={institution.name}
             onClose={() => setModal(null)}
             onSave={(data) => {
