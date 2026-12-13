@@ -142,8 +142,8 @@ export default function OverviewPage({ onNavigate, onLogout }) {
   // Emergency broadcast = urgent Announcement submitted for approval (contract §4) + image via /media/content.
   const broadcast = async (a) => {
     // Contract §17: instant published Urgent Announcement to all active students + staff.
-    await emergencyApi.send({ title: a.title, body: a.message, summary: null });
-    toast('Emergency alert published to all active students and staff.');
+    await emergencyApi.send({ title: a.title, body: a.message, summary: null, targetAudience: a.targetAudience ?? 0 });
+    toast(`Emergency alert published to all active ${(a.audienceLabel || 'students and staff').toLowerCase()}.`);
   };
   const urgentAlert = content.rows.find((r) => r.priority === 'Urgent');
   const ACTIVITY = content.rows.slice(0, 5).map((r) => ({

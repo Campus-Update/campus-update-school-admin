@@ -1,9 +1,17 @@
 import { useState } from 'react'
-import { AUDIENCES } from '../../campus-update/data/metrics.js'
 import { Icon } from '../../campus-update/components/Icons.jsx'
 import { Modal } from '../../campus-update/components/Modal.jsx'
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
+
+// Backend 12/12/2026: TargetAudience is an integer enum.
+// Verified against the API: 0 -> Students + Staff, 1 -> Students, 2 -> Staff.
+const TARGETS = [
+  { id: 'both', label: 'Students and staff', api: 0 },
+  { id: 'students', label: 'Students only', api: 1 },
+  { id: 'staff', label: 'Staff only', api: 2 },
+]
+const targetLabel = (id) => TARGETS.find((t) => t.id === id)?.label || TARGETS[0].label
 
 function readImage(file) {
   return new Promise((resolve, reject) => {
@@ -39,7 +47,7 @@ function readImage(file) {
 export default function EmergencyBroadcastDialog({ institutionName, onClose, onSend }) {
   const [stage, setStage] = useState('compose')
   const [title, setTitle] = useState('')
-  const [audience, setAudience] = useState('')
+  const [target, setTarget] = useState('both')
   const [message, setMessage] = useState('')
   const [image, setImage] = useState(null)
   const [error, setError] = useState('')
@@ -87,6 +95,8 @@ export default function EmergencyBroadcastDialog({ institutionName, onClose, onS
       await onSend({
         title: title.trim(),
         message: message.trim(),
+        targetAudience: TARGETS.find((t) => t.id === target)?.api ?? 0,
+        audienceLabel: targetLabel(target),
       })
       setStage('success')
     } catch (sendError) {
@@ -108,6 +118,14 @@ export default function EmergencyBroadcastDialog({ institutionName, onClose, onS
                 <span>Article Headline <b>*</b></span>
                 <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Enter alert headline" autoComplete="off" />
               </label>
+              <label className="emergency-field">
+                <span>Send to <b>*</b></span>
+                <select value={target} onChange={(event) => setTarget(event.target.value)}>
+                  {TARGETS.map((option) => (
+                    <option key={option.id} value={option.id}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
               <div className="emergency-field">
                 <label htmlFor="emergency-message">Message <b>*</b></label>
                 <div className="emergency-message">
@@ -124,7 +142,7 @@ export default function EmergencyBroadcastDialog({ institutionName, onClose, onS
               <button type="submit" className="btn btn-danger"><Icon n="mega" s={15} />Send broadcast</button>
             </div>
                 <p className="admin-audience-note" style={{ margin: '8px 0 0', fontSize: 13, color: '#6B7280' }}>
-        Audience: all active students and staff at this institution. This alert bypasses notification preferences.
+        Sent to {targetLabel(target).toLowerCase()} at this institution. This alert bypasses notification preferences.
       </p>
 </form>
         </Modal>
@@ -134,7 +152,7 @@ export default function EmergencyBroadcastDialog({ institutionName, onClose, onS
           <div className="emergency-confirm-content">
             <span className="emergency-confirm-icon"><Icon n="warning" s={42} /></span>
             <h2>Are you sure you want to proceed?</h2>
-            <p>This emergency broadcast will be sent to {institutionName} for all active students and staff of <b>{institutionName}</b>.</p>
+            <p>This emergency broadcast will be sent to all active {targetLabel(target).toLowerCase()} of <b>{institutionName}</b>.</p>
           </div>
           <div className="modal-f emergency-confirm-actions">
             <button type="button" className="btn btn-line" onClick={() => setStage('compose')}>Cancel</button>

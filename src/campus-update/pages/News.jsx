@@ -490,14 +490,13 @@ export default function News() {
   const filtered = q || status !== 'All' || type !== 'All';
   const clear = () => { setQ(''); setStatus('All'); setType('All'); };
 
-  // Contract §4: school admins submit Draft→PendingApproval; publishing is SuperAdmin.
-  const submitForApproval = async (r) => {
-    // Contract §4/§9: transitions go through PATCH /content/{id}/status.
+  // Backend 12/12/2026: Draft → PendingApproval is rejected, admins publish directly.
+  const publishNow = async (r) => {
     try {
-      await contentApi.setStatus(r.id, 'PendingApproval');
-      toast('Submitted for approval');
+      await contentApi.setStatus(r.id, 'Published');
+      toast('Published');
       loadContent();
-    } catch (e) { toast(`Submit failed: ${e.message}`); }
+    } catch (e) { toast(`Publish failed: ${e.message}`); }
   };
 
   const columns = [
@@ -513,7 +512,7 @@ export default function News() {
         <RowMenu label={r.title} items={[
           { label: 'View Details', icon: 'eye', dividerAfter: true, run: () => setViewing(r) },
           ...(r.status === 'Live' ? [] : [{ label: 'Edit', icon: 'edit', run: () => setEditing(r) }]), // contract §9: Published is read-only
-          ...(r.status === 'Draft' ? [{ label: 'Submit for approval', icon: 'send', run: () => submitForApproval(r) }] : []),
+          ...(r.status === 'Draft' ? [{ label: 'Publish now', icon: 'send', run: () => publishNow(r) }] : []),
           { label: 'Delete', icon: 'trash', run: () => setDel(r) },
         ]} />
       ),

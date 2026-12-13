@@ -10,7 +10,9 @@ import { adminsApi, authApi, calendarApi, contentApi, departmentsApi, mediaApi, 
 const Ctx = createContext(null);
 export const useData = () => useContext(Ctx);
 
-const STATUS_TO_API = { Live: 'PendingApproval', Draft: 'Draft', Scheduled: 'Draft', Pending: 'PendingApproval', Rejected: 'Rejected' };
+// Backend 12/12/2026: Draft -> PendingApproval is rejected (400), admins publish directly.
+// So Live maps to Published, and any legacy Pending row saves back as a Draft.
+const STATUS_TO_API = { Live: 'Published', Draft: 'Draft', Scheduled: 'Draft', Pending: 'Draft', Rejected: 'Rejected' };
 // Contract §4: Published→Live, PendingApproval→Pending; Archived rows are hidden (delete = archive).
 const STATUS_FROM_API = (s) => (s === 'Published' ? 'Live' : s === 'PendingApproval' ? 'Pending' : s);
 const calendarFromApi = (c) => ({
