@@ -171,7 +171,8 @@ export function DataProvider({ children }) {
         facultyId: (patch.facultyId !== undefined ? patch.facultyId : current.facultyId) || null,
         departmentId: (patch.departmentId !== undefined ? patch.departmentId : current.departmentId) || null,
       };
-      if (patch.status) body.isActive = patch.status === 'Active';
+      if (typeof patch.isActive === 'boolean') body.isActive = patch.isActive;
+      else if (patch.status) body.isActive = patch.status === 'Active';
       setAdminRows((c) => c.map((x) => (x.id === id ? { ...x, ...patch } : x)));
       return adminsApi.update(id, body).then(() => loadAdmins(adminInstitution.current));
     },
