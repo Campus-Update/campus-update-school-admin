@@ -84,7 +84,7 @@ const toApi = (r, withType, institutionId, audienceOpts) => {
 };
 
 // Contract §17: administrator rows come from /admin/administrators.
-const ADMIN_ROLE_LABEL = { FacultyAdmin: 'Faculty administrator', DepartmentAdmin: 'Department administrator', CourseRep: 'Course representative', SchoolAdmin: 'Institution administrator', LeadSchoolAdmin: 'Lead administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', Staff: 'Staff', Student: 'Student', SuperAdmin: 'Platform administrator' };
+const ADMIN_ROLE_LABEL = { CollegeAdmin: 'College administrator', FacultyAdmin: 'Faculty administrator', DepartmentAdmin: 'Department administrator', CourseRep: 'Course representative', SchoolAdmin: 'Institution administrator', LeadSchoolAdmin: 'Lead administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', Staff: 'Staff', Student: 'Student', SuperAdmin: 'Platform administrator' };
 const adminFromApi = (a) => ({
   id: a.id,
   name: `${a.firstName || ''} ${a.lastName || ''}`.trim() || a.email,

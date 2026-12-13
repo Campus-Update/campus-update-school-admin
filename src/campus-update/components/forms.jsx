@@ -115,6 +115,7 @@ export function CalendarModal({ item, onClose, onSave }) {
 
 /* ---------- Administrators ---------- */
 const ADMIN_ROLES = [
+  { label: 'College administrator', api: 'CollegeAdmin' },
   { label: 'Faculty administrator', api: 'FacultyAdmin', scope: 'faculty' },
   { label: 'Department administrator', api: 'DepartmentAdmin', scope: 'department' },
 ];
