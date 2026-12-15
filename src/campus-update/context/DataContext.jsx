@@ -12,6 +12,14 @@ export const useData = () => useContext(Ctx);
 
 // Backend 12/12/2026: Draft -> PendingApproval is rejected (400), admins publish directly.
 // So Live maps to Published, and any legacy Pending row saves back as a Draft.
+const TARGET_AUDIENCE = {
+  all: 0,
+  'entire institution': 0,
+  'all students': 1,
+  students: 1,
+  staff: 2,
+  'all staff': 2,
+};
 const STATUS_TO_API = { Live: 'Published', Draft: 'Draft', Scheduled: 'Draft', Pending: 'Draft', Rejected: 'Rejected' };
 // Contract §4: Published→Live, PendingApproval→Pending; Archived rows are hidden (delete = archive).
 const STATUS_FROM_API = (s) => (s === 'Published' ? 'Live' : s === 'PendingApproval' ? 'Pending' : s);
@@ -76,7 +84,17 @@ const toApi = (r, withType, institutionId, audienceOpts) => {
     targetUrl: r.targetUrl || null,
     // Contract §9: audiences needs at least one entry; ids come from the picked audience.
     audiences: institutionId
-      ? [{ institutionId, facultyId: opt.facultyId || null, departmentId: opt.departmentId || null, programmeId: opt.programmeId || null, academicLevelId: opt.academicLevelId || null, targetAudience: opt.target || (r.audience === 'Students' ? 'Students' : r.audience === 'Staff' ? 'Staff' : 'All') }]
+      ? [{
+        institutionId,
+        facultyId: opt.facultyId || null,
+        departmentId: opt.departmentId || null,
+        programmeId: opt.programmeId || null,
+        academicLevelId: opt.academicLevelId || null,
+        // TargetAudience is an integer enum: 0 = students + staff, 1 = students, 2 = staff.
+        targetAudience: Number.isInteger(opt.target)
+          ? opt.target
+          : TARGET_AUDIENCE[String(opt.target || r.audience || 'all').trim().toLowerCase()] ?? 0,
+      }]
       : [],
   };
   if (withType) body.type = r.type || 'News';
