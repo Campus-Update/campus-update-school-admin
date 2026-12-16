@@ -63,7 +63,7 @@ const fromApi = (it) => ({
   targetUrl: it.targetUrl || null,
 });
 
-const toApi = (r, withType, institutionId, audienceOpts) => {
+const toApi = (r, withType, institutionId, audienceOpts, defaultCollegeId = null) => {
   // Map the selected audience label to its real academic-structure ids (GET /departments tree).
   const opt = (audienceOpts || []).find((o) => o.label === (r.audience || 'Entire institution')) || {};
   const body = {
@@ -85,6 +85,7 @@ const toApi = (r, withType, institutionId, audienceOpts) => {
     audiences: institutionId
       ? [{
         institutionId,
+        collegeId: opt.collegeId || defaultCollegeId || null,
         facultyId: opt.facultyId || null,
         departmentId: opt.departmentId || null,
         programmeId: opt.programmeId || null,
@@ -266,7 +267,9 @@ export function DataProvider({ children }) {
           email: p.email || prev.email,
           role: ROLE_LABEL[p.role] || prev.role,
           adminRole: p.role || prev.adminRole,
+          permissions: p.permissions || prev.permissions,
           institutionId: p.institutionId || prev.institutionId,
+          collegeId: p.collegeId || prev.collegeId,
           facultyId: p.facultyId || p.faculty?.id || prev.facultyId,
           facultyName: p.facultyName || p.faculty?.name || prev.facultyName,
           departmentId: p.departmentId || p.department?.id || prev.departmentId,
@@ -371,7 +374,13 @@ export function DataProvider({ children }) {
       error: contentError,
       add: (r) =>
         contentApi
-          .create(toApi({ ...r, type: r.type || 'News' }, true, acadRef.current.institutionId, audienceRef.current))
+          .create(toApi(
+            { ...r, type: r.type || 'News' },
+            true,
+            acadRef.current.institutionId,
+            audienceRef.current,
+            profileState.adminRole === 'CollegeAdmin' ? profileState.collegeId : null,
+          ))
           .then(async (created) => {
             if (r.imageFile) {
               const form = new FormData();
@@ -396,7 +405,13 @@ export function DataProvider({ children }) {
         const next = { ...prev, ...patch };
         setItems((c) => c.map((x) => (x.id === id ? next : x)));
         return contentApi
-          .update(id, toApi(next, false, acadRef.current.institutionId, audienceRef.current))
+          .update(id, toApi(
+            next,
+            false,
+            acadRef.current.institutionId,
+            audienceRef.current,
+            profileState.adminRole === 'CollegeAdmin' ? profileState.collegeId : null,
+          ))
           .then(async (updated) => {
             if (patch.imageFile) {
               const form = new FormData();
@@ -440,16 +455,16 @@ export function DataProvider({ children }) {
       add: async (r) => {
         const institutionId = acadRef.current.institutionId;
         if (!institutionId) { toast('Your account is not linked to an institution.'); return false; }
-        const submitting = r.status !== 'Draft';
+        const publishNow = r.status !== 'Draft';
         const publishedAt = new Date(`${r.date}T08:00:00Z`).toISOString();
         try {
-          // Contract update: schools create Draft then submit for approval (direct publish = 400).
           let saved = await calendarApi.create({ institutionId, title: r.title, academicSession: r.category || 'General', imageUrl: '', publishedAt, isOfficial: false, status: 'Draft' });
-          if (submitting) {
-            await calendarApi.submit(saved.id);
-            saved = { ...saved, status: 'Submitted' };
+          if (publishNow) {
+            await calendarApi.publish(saved.id);
+            await loadCalendar();
+          } else {
+            setCalendarRows((rows) => [calendarFromApi(saved), ...rows]);
           }
-          setCalendarRows((rows) => [calendarFromApi(saved), ...rows]);
           return true;
         } catch (e) { toast(`Calendar save failed: ${e.message}`); return false; }
       },
@@ -457,7 +472,7 @@ export function DataProvider({ children }) {
         const row = calendarRows.find((x) => x.id === id);
         if (!row) return false;
         const institutionId = acadRef.current.institutionId;
-        const submitting = patch.status !== 'Draft';
+        const publishNow = patch.status !== 'Draft';
         const body = {
           institutionId,
           title: patch.title ?? row.title,
@@ -469,23 +484,14 @@ export function DataProvider({ children }) {
         };
         try {
           let saved = await calendarApi.update(id, body);
-          if (row.status === 'Draft' && submitting) {
-            await calendarApi.submit(id);
-            saved = { ...saved, status: 'Submitted' };
+          if (publishNow && row.status === 'Draft') {
+            await calendarApi.publish(id);
+            await loadCalendar();
+          } else {
+            setCalendarRows((rows) => rows.map((x) => x.id === id ? calendarFromApi(saved) : x));
           }
-          setCalendarRows((rows) => rows.map((x) => x.id === id ? calendarFromApi(saved) : x));
           return true;
         } catch (e) { toast(`Calendar save failed: ${e.message}`); return false; }
-      },
-      submitRow: async (id) => {
-        const row = calendarRows.find((x) => x.id === id);
-        if (!row) return false;
-        try {
-          await calendarApi.submit(id);
-          setCalendarRows((rows) => rows.map((x) => (x.id === id ? { ...x, status: 'Pending' } : x)));
-          toast('Calendar submitted for approval.');
-          return true;
-        } catch (e) { toast(`Submit failed: ${e.message}`); return false; }
       },
       reload: async () => {
         return loadCalendar();

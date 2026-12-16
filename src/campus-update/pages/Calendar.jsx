@@ -127,7 +127,7 @@ function ScheduleEditor({ item, onBack, onSave }) {
       ...item,
       ...schedule,
       title: schedule.title.trim(),
-      status: action === 'approval' ? 'Live' : editing ? item.status : 'Draft',
+      status: action === 'publish' ? 'Live' : editing ? item.status : 'Draft',
     });
     setSaving(false);
     if (saved !== false) onBack();
@@ -165,7 +165,7 @@ function ScheduleEditor({ item, onBack, onSave }) {
       {error && <p className="schedule-error" role="alert">{error}</p>}
       <div className="schedule-actions">
         <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>{editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} /></button>
-        <button type="submit" name="action" value="approval" className="btn btn-primary" disabled={saving}>{saving ? 'Submitting...' : editing ? 'Save & Submit for Review' : 'Submit for Approval'} <Icon n="send" s={16} /></button>
+        <button type="submit" name="action" value="publish" className="btn btn-primary" disabled={saving}>{saving ? 'Publishing...' : editing ? 'Save & Publish' : 'Publish now'} <Icon n="send" s={16} /></button>
       </div>
     </form>
   );
@@ -173,7 +173,9 @@ function ScheduleEditor({ item, onBack, onSave }) {
 
 
 export default function Calendar() {
-  const { calendar, institution, toast } = useData();
+  const { calendar, institution, profile, toast } = useData();
+  const canManage = ['LeadSchoolAdmin', 'SuperAdmin'].includes(profile.adminRole);
+  const canPublish = canManage || !!profile.permissions?.canPublish;
   const [del, setDel] = useState(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -195,10 +197,10 @@ export default function Calendar() {
           { label: 'View Details', icon: 'eye', dividerAfter: true, run: () => setViewing(r) },
           ...(r.status === 'Draft' ? [
             { label: 'Edit', icon: 'edit', run: () => setEditing(r) },
-            { label: 'Submit for approval', icon: 'send', run: () => calendar.submitRow(r.id) },
-            { label: 'Delete', icon: 'trash', run: () => setDel(r) },
+            { label: 'Publish now', icon: 'send', run: () => calendar.publish(r.id) },
+            ...(canManage ? [{ label: 'Delete', icon: 'trash', run: () => setDel(r) }] : []),
           ] : []),
-          ...(r.status === 'Live' ? [
+          ...(r.status === 'Live' && canManage ? [
             { label: 'Unpublish', icon: 'edit', run: () => calendar.unpublish(r.id) },
             { label: 'Delete', icon: 'trash', run: () => setDel(r) },
           ] : []),
@@ -207,7 +209,7 @@ export default function Calendar() {
     },
   ];
 
-  const add = <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Icon n="plus" s={20} w={1.5} />Add schedule</button>;
+  const add = canPublish ? <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Icon n="plus" s={20} w={1.5} />Add schedule</button> : null;
 
   if (creating || editing) {
     return (
@@ -218,7 +220,7 @@ export default function Calendar() {
           const saved = editing
             ? await calendar.update(editing.id, data)
             : await calendar.add(data);
-          if (saved !== false) toast(data.status === 'Draft' ? (editing ? 'Changes saved' : 'Draft saved') : 'Submitted for approval');
+          if (saved !== false) toast(data.status === 'Live' ? 'Published' : editing ? 'Changes saved' : 'Draft saved');
           return saved;
         }}
       />
@@ -233,11 +235,11 @@ export default function Calendar() {
         {add}
       </div>
       {pending.length > 0 && (
-        <section className="card" aria-label="Calendars waiting for your decision" style={{ marginBottom: 18 }}>
+        <section className="card" aria-label="Legacy pending calendars" style={{ marginBottom: 18 }}>
           <div className="toolbar" style={{ marginBottom: 0 }}>
             <div>
-              <b>Calendars waiting for your decision</b>
-              <div style={{ color: '#6B7280', fontSize: 13 }}>{pending.length} submitted by an administrator. Publish it, or send it back with a reason.</div>
+              <b>Legacy pending calendars</b>
+              <div style={{ color: '#6B7280', fontSize: 13 }}>{pending.length} calendar(s) were submitted before direct publishing. Publish now or reject with a reason.</div>
             </div>
           </div>
           {pending.map((c) => (
@@ -247,8 +249,8 @@ export default function Calendar() {
                 <div style={{ color: '#6B7280', fontSize: 13 }}>{c.category} · submitted for review</div>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn btn-line" onClick={() => { setRejecting(c); setRejectReason(''); }}>Reject</button>
-                <button type="button" className="btn btn-primary" onClick={() => calendar.publish(c.id)}>Publish</button>
+                {canManage && <button type="button" className="btn btn-line" onClick={() => { setRejecting(c); setRejectReason(''); }}>Reject</button>}
+                {canPublish && <button type="button" className="btn btn-primary" onClick={() => calendar.publish(c.id)}>Publish</button>}
               </div>
             </div>
           ))}
