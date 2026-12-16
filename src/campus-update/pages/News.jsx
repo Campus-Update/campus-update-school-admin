@@ -109,7 +109,8 @@ function ArticleDropdown({ label, value, options, onChange }) {
 }
 
 function ArticleEditor({ item, onBack, onSave }) {
-  const { audienceOptions, profile, institution } = useData();
+  const { audienceOptions, profile, institution, saveError, setSaveError } = useData();
+  useEffect(() => { setSaveError(''); }, []);
   const role = getAudienceRole(profile);
   const audiences = useMemo(() => getAudienceOptions(profile, audienceOptions), [profile, audienceOptions]);
   const defaultScope = role === 'institution' ? 'Entire Institution' : role === 'college' ? 'Entire College' : role === 'faculty' ? 'Entire Faculty' : 'Entire Department';
@@ -246,6 +247,7 @@ function ArticleEditor({ item, onBack, onSave }) {
       return;
     }
     setError('');
+    setSaveError('');
     setSaving(true);
     const saved = await onSave({
       ...article,
@@ -397,6 +399,7 @@ function ArticleEditor({ item, onBack, onSave }) {
         </div>
       </div>
       {error && <p className="article-error" role="alert">{error}</p>}
+      {saveError && <p className="article-error" role="alert">{saveError}</p>}
       <div className="article-actions">
         <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>
           {editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} />

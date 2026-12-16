@@ -16,7 +16,8 @@ const eventDetailDate = (value, options) => {
 };
 
 function EventEditor({ item, onBack, onSave }) {
-  const { audienceOptions, profile, institution } = useData();
+  const { audienceOptions, profile, institution, saveError, setSaveError } = useData();
+  useEffect(() => { setSaveError(''); }, []);
   const role = getAudienceRole(profile);
   const audiences = useMemo(() => getAudienceOptions(profile, audienceOptions), [profile, audienceOptions]);
   const defaultScope = role === 'institution' ? 'Entire Institution' : role === 'college' ? 'Entire College' : role === 'faculty' ? 'Entire Faculty' : 'Entire Department';
@@ -159,6 +160,7 @@ function EventEditor({ item, onBack, onSave }) {
     }
 
     setError('');
+    setSaveError('');
     setSaving(true);
     const saved = await onSave({
       ...item,
@@ -321,6 +323,7 @@ function EventEditor({ item, onBack, onSave }) {
       </div>
 
       {error && <p className="event-error" role="alert">{error}</p>}
+      {saveError && <p className="event-error" role="alert">{saveError}</p>}
 
       <div className="event-actions">
         <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>{editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} /></button>

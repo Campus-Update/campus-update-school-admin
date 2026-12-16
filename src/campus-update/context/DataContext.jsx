@@ -149,6 +149,7 @@ export function DataProvider({ children }) {
 
   const acadRef = useRef({});
   const [toastMsg, setToastMsg] = useState('');
+  const [saveError, setSaveError] = useState('');
   const timer = useRef();
   const toast = useCallback((msg) => {
     setToastMsg(msg);
@@ -395,7 +396,7 @@ export function DataProvider({ children }) {
             true,
             acadRef.current.institutionId,
             audienceRef.current,
-            profileState.adminRole === 'CollegeAdmin' ? profileState.collegeId : null,
+            profile?.adminRole === 'CollegeAdmin' ? profile?.collegeId : null,
           ))
           .then(async (created) => {
             if (r.imageFile) {
@@ -413,6 +414,7 @@ export function DataProvider({ children }) {
             });
           })
           .catch((e) => {
+            setSaveError(`Nothing was saved — the server rejected the request (${e.message}).`);
             toast(`Could not save: ${e.message}`);
             return false;
           }),
@@ -426,7 +428,7 @@ export function DataProvider({ children }) {
             false,
             acadRef.current.institutionId,
             audienceRef.current,
-            profileState.adminRole === 'CollegeAdmin' ? profileState.collegeId : null,
+            profile?.adminRole === 'CollegeAdmin' ? profile?.collegeId : null,
           ))
           .then(async (updated) => {
             if (patch.imageFile) {
@@ -439,6 +441,7 @@ export function DataProvider({ children }) {
           .then(() => (patch.status && patch.status !== prev?.status ? contentApi.setStatus(id, STATUS_TO_API[patch.status] || patch.status) : null))
           .then(() => true)
           .catch((e) => {
+            setSaveError(`Nothing was saved — the server rejected the request (${e.message}).`);
             toast(`Save failed: ${e.message}`);
             loadContent(); // revert optimistic row to server truth
             return false;
@@ -450,7 +453,7 @@ export function DataProvider({ children }) {
           .then(() => setItems((c) => c.filter((x) => x.id !== id)))
           .catch((e) => toast(`Delete failed: ${e.message}`)),
     }),
-    [items, contentError, toast],
+    [items, contentError, toast, profile],
   );
 
   const events = useMemo(
@@ -482,7 +485,11 @@ export function DataProvider({ children }) {
             setCalendarRows((rows) => [calendarFromApi(saved), ...rows]);
           }
           return true;
-        } catch (e) { toast(`Calendar save failed: ${e.message}`); return false; }
+        } catch (e) {
+          setSaveError(`Nothing was saved — the server rejected the request (${e.message}).`);
+          toast(`Calendar save failed: ${e.message}`);
+          return false;
+        }
       },
       update: async (id, patch) => {
         const row = calendarRows.find((x) => x.id === id);
@@ -506,7 +513,11 @@ export function DataProvider({ children }) {
             setCalendarRows((rows) => rows.map((x) => x.id === id ? calendarFromApi(saved) : x));
           }
           return true;
-        } catch (e) { toast(`Calendar save failed: ${e.message}`); return false; }
+        } catch (e) {
+          setSaveError(`Nothing was saved — the server rejected the request (${e.message}).`);
+          toast(`Calendar save failed: ${e.message}`);
+          return false;
+        }
       },
       reload: async () => {
         return loadCalendar();
@@ -555,7 +566,7 @@ export function DataProvider({ children }) {
   const value = {
     content, events, calendar, admins, alerts, audienceOptions, collegeOptions,
     profile, setProfile, institution, setInstitution, prefs, setPrefs, loadContent,
-    toast, toastMsg,
+    toast, toastMsg, saveError, setSaveError,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

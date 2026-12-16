@@ -2,7 +2,7 @@
 // that belongs to ITS environment.
 //
 // main    -> production API   (cusuperadmin.divacatech.com)
-// develop -> staging API      (staging Netlify site)
+// develop and staging/* -> staging API
 //
 // Netlify sets BRANCH at build time, so one file works on both branches.
 // Override with API_ORIGIN (e.g. in the Netlify UI) if ever needed.
@@ -17,7 +17,8 @@ const ORIGINS = {
 }
 
 const branch = process.env.BRANCH || process.env.VITE_BRANCH || 'main'
-const environment = (process.env.API_ENV || (branch === 'develop' ? 'staging' : 'production')).toLowerCase()
+const isStagingBranch = branch === 'develop' || branch === 'staging' || branch.startsWith('staging/')
+const environment = (process.env.API_ENV || (isStagingBranch ? 'staging' : 'production')).toLowerCase()
 const origin = process.env.API_ORIGIN || ORIGINS[environment]
 
 if (!origin) {

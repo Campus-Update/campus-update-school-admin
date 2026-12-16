@@ -101,6 +101,8 @@ function CategoryDropdown({ value, onChange }) {
 }
 
 function ScheduleEditor({ item, onBack, onSave }) {
+  const { saveError, setSaveError } = useData();
+  useEffect(() => { setSaveError(''); }, []);
   const editing = !!item;
   const [schedule, setSchedule] = useState({
     title: item?.title || '',
@@ -122,6 +124,7 @@ function ScheduleEditor({ item, onBack, onSave }) {
       return;
     }
     setError('');
+    setSaveError('');
     setSaving(true);
     const saved = await onSave({
       ...item,
@@ -163,6 +166,7 @@ function ScheduleEditor({ item, onBack, onSave }) {
       </div>
 
       {error && <p className="schedule-error" role="alert">{error}</p>}
+      {saveError && <p className="schedule-error" role="alert">{saveError}</p>}
       <div className="schedule-actions">
         <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>{editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} /></button>
         <button type="submit" name="action" value="publish" className="btn btn-primary" disabled={saving}>{saving ? 'Publishing...' : editing ? 'Save & Publish' : 'Publish now'} <Icon n="send" s={16} /></button>
