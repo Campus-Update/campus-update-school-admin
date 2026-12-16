@@ -235,6 +235,22 @@ export function DataProvider({ children }) {
     return request;
   }, [profile.institutionId]);
 
+  const publishCalendar = useCallback(async (id) => {
+    try {
+      await calendarApi.publish(id);
+      toast('Calendar published.');
+      const institutionId = acadRef.current.institutionId;
+      if (institutionId) {
+        const rows = await calendarApi.manage(institutionId);
+        setCalendarRows((Array.isArray(rows) ? rows : []).map(calendarFromApi));
+      }
+      return true;
+    } catch (e) {
+      toast(`Publish failed: ${e.message}`);
+      return false;
+    }
+  }, [toast]);
+
   useEffect(() => {
     loadCalendar();
   }, [loadCalendar]);
@@ -483,10 +499,9 @@ export function DataProvider({ children }) {
           status: 'Draft',
         };
         try {
-          let saved = await calendarApi.update(id, body);
-          if (publishNow && row.status === 'Draft') {
-            await calendarApi.publish(id);
-            await loadCalendar();
+          const saved = await calendarApi.update(id, body);
+          if (publishNow) {
+            return publishCalendar(id);
           } else {
             setCalendarRows((rows) => rows.map((x) => x.id === id ? calendarFromApi(saved) : x));
           }
@@ -497,18 +512,7 @@ export function DataProvider({ children }) {
         return loadCalendar();
       },
       // Contract §17: Lead or SuperAdmin publish a submitted calendar; reject needs a reason.
-      publish: async (id) => {
-        try {
-          await calendarApi.publish(id);
-          toast('Calendar published.');
-          const institutionId = acadRef.current.institutionId;
-          if (institutionId) {
-            const rows = await calendarApi.manage(institutionId);
-            setCalendarRows((Array.isArray(rows) ? rows : []).map(calendarFromApi));
-          }
-          return true;
-        } catch (e) { toast(`Publish failed: ${e.message}`); return false; }
-      },
+      publish: publishCalendar,
       reject: async (id, reason) => {
         if (!reason || !reason.trim()) { toast('A reason is required to reject.'); return false; }
         try {
@@ -545,7 +549,7 @@ export function DataProvider({ children }) {
         } catch (e) { toast(`Draft delete failed: ${e.message}`); return false; }
       },
     }),
-    [calendarRows, calendarError, toast, loadCalendar],
+    [calendarRows, calendarError, toast, loadCalendar, publishCalendar],
   );
 
   const value = {
