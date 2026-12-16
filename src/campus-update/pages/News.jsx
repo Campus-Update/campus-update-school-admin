@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icons.jsx';
 import DataTable from '../components/DataTable.jsx';
-import { contentApi } from '../../lib/api.js';
 import RowMenu from '../components/RowMenu.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import ItemDetailsDialog from '../components/ItemDetailsDialog.jsx';
@@ -257,7 +256,7 @@ function ArticleEditor({ item, onBack, onSave }) {
       audience: selectedAudience.label,
       push: article.push !== 'Off',
       body: article.body.trim(),
-      status: action === 'approval' ? 'Pending' : (item?.status || 'Draft'),
+      status: action === 'publish' ? 'Live' : (item?.status || 'Draft'),
       source: article.source || 'Institution',
       imageFile,
     });
@@ -402,8 +401,8 @@ function ArticleEditor({ item, onBack, onSave }) {
         <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>
           {editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} />
         </button>
-        <button type="submit" name="action" value="approval" className="btn btn-primary" disabled={saving}>
-          {saving ? 'Submitting...' : editing ? 'Save & Submit for Review' : 'Submit for Approval'} <Icon n="send" s={16} />
+        <button type="submit" name="action" value="publish" className="btn btn-primary" disabled={saving}>
+          {saving ? 'Publishing...' : editing ? 'Save & Publish' : 'Publish now'} <Icon n="send" s={16} />
         </button>
       </div>
     </form>
@@ -458,7 +457,7 @@ function NewsDetailsPage({ item, onBack, onEdit }) {
 }
 
 export default function News() {
-  const { content, toast, loadContent } = useData();
+  const { content, toast } = useData();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('All');
   const [type, setType] = useState('All');
@@ -490,13 +489,8 @@ export default function News() {
   const filtered = q || status !== 'All' || type !== 'All';
   const clear = () => { setQ(''); setStatus('All'); setType('All'); };
 
-  // Backend 12/12/2026: Draft → PendingApproval is rejected, admins publish directly.
   const publishNow = async (r) => {
-    try {
-      await contentApi.setStatus(r.id, 'Published');
-      toast('Published');
-      loadContent();
-    } catch (e) { toast(`Publish failed: ${e.message}`); }
+    if (await content.update(r.id, { status: 'Live' })) toast('Published');
   };
 
   const columns = [
@@ -530,7 +524,7 @@ export default function News() {
           const saved = editing
             ? await content.update(editing.id, data)
             : await content.add(data);
-          if (saved) toast(editing ? 'Changes saved' : data.status === 'Pending' ? 'Submitted for approval' : 'Draft saved');
+          if (saved) toast(data.status === 'Live' ? 'Published' : editing ? 'Changes saved' : 'Draft saved');
           return saved;
         }}
       />

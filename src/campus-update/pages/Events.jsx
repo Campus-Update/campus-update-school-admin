@@ -168,7 +168,7 @@ function EventEditor({ item, onBack, onSave }) {
       audience: selectedAudience.label,
       body: event.body.trim(),
       type: item?.type || 'Official',
-      status: action === 'approval' ? 'Pending' : editing ? item.status : 'Draft',
+      status: action === 'publish' ? 'Live' : editing ? item.status : 'Draft',
       priority: event.priority,
       imageFile,
     });
@@ -324,7 +324,7 @@ function EventEditor({ item, onBack, onSave }) {
 
       <div className="event-actions">
         <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>{editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} /></button>
-        <button type="submit" name="action" value="approval" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : editing ? 'Save & Submit for Review' : 'Review & Publish Events'} <Icon n="send" s={16} /></button>
+        <button type="submit" name="action" value="publish" className="btn btn-primary" disabled={saving}>{saving ? 'Publishing...' : editing ? 'Save & Publish' : 'Publish now'} <Icon n="send" s={16} /></button>
       </div>
     </form>
   );
@@ -339,9 +339,8 @@ export default function Events() {
 
   const rows = [...events.rows].sort((a, b) => toDate(a.when) - toDate(b.when));
   const sub = (e) => (e.type === 'Promoted' ? 'Placed by Campus Update · not yours to edit' : e.status === 'Live' ? `Saved by ${fmtNum(e.saved)} students` : 'Not visible to students yet');
-  const submitForApproval = (event) => {
-    events.update(event.id, { status: 'Pending' });
-    toast('Submitted for approval');
+  const publishEvent = async (event) => {
+    if (await events.update(event.id, { status: 'Live' })) toast('Published');
   };
 
   const columns = [
@@ -358,7 +357,7 @@ export default function Events() {
           : [
             { label: 'View Details', icon: 'eye', dividerAfter: true, run: () => setViewing(r) },
             ...(r.status === 'Live' ? [] : [{ label: 'Edit', icon: 'edit', run: () => setEditing(r) }]), // contract §9: Published is read-only
-            ...(r.status === 'Draft' ? [{ label: 'Publish', icon: 'send', run: () => submitForApproval(r) }] : []),
+            ...(r.status === 'Draft' ? [{ label: 'Publish', icon: 'send', run: () => publishEvent(r) }] : []),
             { label: 'Delete', icon: 'trash', run: () => setDel(r) },
           ]} />
       ),
@@ -376,7 +375,7 @@ export default function Events() {
           const saved = editing
             ? await events.update(editing.id, data)
             : await events.add({ ...data, type: 'Official' });
-          if (saved !== false) toast(editing ? 'Changes saved' : data.status === 'Pending' ? 'Submitted for approval' : 'Draft saved');
+          if (saved !== false) toast(data.status === 'Live' ? 'Published' : editing ? 'Changes saved' : 'Draft saved');
           return saved;
         }}
       />

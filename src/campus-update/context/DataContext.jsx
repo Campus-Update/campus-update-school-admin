@@ -10,8 +10,7 @@ import { adminsApi, authApi, calendarApi, contentApi, departmentsApi, institutio
 const Ctx = createContext(null);
 export const useData = () => useContext(Ctx);
 
-// Backend 12/12/2026: Draft -> PendingApproval is rejected (400), admins publish directly.
-// So Live maps to Published, and any legacy Pending row saves back as a Draft.
+// School administrators publish directly; legacy Pending rows save back as Draft.
 const TARGET_AUDIENCE = {
   all: 0,
   'entire institution': 0,
@@ -140,6 +139,8 @@ export function DataProvider({ children }) {
   const audienceRef = useRef([]);
   const [calendarRows, setCalendarRows] = useState([]);
   const [calendarError, setCalendarError] = useState(false);
+  const contentRequest = useRef(null);
+  const calendarRequest = useRef(null);
   const alerts = useLocalCollection('alerts', makeAlerts);
   const [profile, setProfileState] = usePersistentState('profile', DEFAULT_PROFILE);
   const [institution, setInstitution] = usePersistentState('institution', DEFAULT_INSTITUTION);
@@ -201,14 +202,57 @@ export function DataProvider({ children }) {
   }), [adminRows, adminsLoaded, loadAdmins]);
 
   const loadContent = useCallback(() => {
-    contentApi
+    if (contentRequest.current) return contentRequest.current;
+    const request = contentApi
       .list({ pageSize: 200 })
       .then((rows) => {
         setItems((Array.isArray(rows) ? rows : []).map(fromApi));
         setContentError('');
       })
-      .catch((e) => setContentError(e.message));
+      .catch((e) => setContentError(e.message))
+      .finally(() => {
+        if (contentRequest.current === request) contentRequest.current = null;
+      });
+    contentRequest.current = request;
+    return request;
   }, []);
+
+  const loadCalendar = useCallback(() => {
+    const institutionId = profile.institutionId;
+    if (!institutionId) return Promise.resolve();
+    if (calendarRequest.current?.institutionId === institutionId) return calendarRequest.current.promise;
+    const request = calendarApi.manage(institutionId)
+      .then((rows) => {
+        setCalendarRows((Array.isArray(rows) ? rows : []).map(calendarFromApi));
+        setCalendarError(false);
+      })
+      .catch(() => setCalendarError(true))
+      .finally(() => {
+        if (calendarRequest.current?.promise === request) calendarRequest.current = null;
+      });
+    calendarRequest.current = { institutionId, promise: request };
+    return request;
+  }, [profile.institutionId]);
+
+  useEffect(() => {
+    loadCalendar();
+  }, [loadCalendar]);
+
+  useEffect(() => {
+    const refreshVisibleData = () => {
+      if (document.visibilityState !== 'visible') return;
+      loadContent();
+      loadCalendar();
+    };
+    const interval = window.setInterval(refreshVisibleData, 15000);
+    window.addEventListener('focus', refreshVisibleData);
+    document.addEventListener('visibilitychange', refreshVisibleData);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshVisibleData);
+      document.removeEventListener('visibilitychange', refreshVisibleData);
+    };
+  }, [loadContent, loadCalendar]);
 
   useEffect(() => {
     loadContent();
@@ -250,14 +294,6 @@ export function DataProvider({ children }) {
           })
           .catch((e) => toast(`Audience options failed to load: ${e.message}`));
         loadAdmins(p.institutionId);
-        if (p.institutionId) {
-          calendarApi.manage(p.institutionId)
-            .then((rows) => {
-              setCalendarRows((Array.isArray(rows) ? rows : []).map(calendarFromApi));
-              setCalendarError(false);
-            })
-            .catch(() => { setCalendarRows([]); setCalendarError(true); });
-        }
         setPrefsState((prev) => ({
           ...prev,
           push: p.pushNotificationsEnabled ?? prev.push,
@@ -452,13 +488,7 @@ export function DataProvider({ children }) {
         } catch (e) { toast(`Submit failed: ${e.message}`); return false; }
       },
       reload: async () => {
-        const institutionId = acadRef.current.institutionId;
-        if (!institutionId) return;
-        try {
-          const rows = await calendarApi.manage(institutionId);
-          setCalendarRows((Array.isArray(rows) ? rows : []).map(calendarFromApi));
-          setCalendarError(false);
-        } catch { setCalendarError(true); }
+        return loadCalendar();
       },
       // Contract §17: Lead or SuperAdmin publish a submitted calendar; reject needs a reason.
       publish: async (id) => {
@@ -509,12 +539,12 @@ export function DataProvider({ children }) {
         } catch (e) { toast(`Draft delete failed: ${e.message}`); return false; }
       },
     }),
-    [calendarRows, calendarError, toast],
+    [calendarRows, calendarError, toast, loadCalendar],
   );
 
   const value = {
     content, events, calendar, admins, alerts, audienceOptions, collegeOptions,
-    profile, setProfile, institution, setInstitution, prefs, setPrefs,
+    profile, setProfile, institution, setInstitution, prefs, setPrefs, loadContent,
     toast, toastMsg,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
