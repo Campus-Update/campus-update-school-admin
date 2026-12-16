@@ -10,8 +10,9 @@ npm run dev        # http://localhost:5174
 npm run build      # production build (CI check)
 ```
 
-Vercel uses `vercel.json` to proxy `/api/*` requests to the backend and serve the
-single-page app for frontend routes.
+Vercel uses `vercel.json` to proxy `/api/*` requests and serve the single-page
+app for frontend routes. Preview deployments for the `develop` and `staging`
+branches use the staging API; other deployments use the production API.
 
 ## Screens
 
