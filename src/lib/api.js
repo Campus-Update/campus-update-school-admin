@@ -49,7 +49,7 @@ async function api(path, opts = {}) {
     let message = `Request failed (${res.status})`
     try {
       const data = await res.json()
-      message = data.message || data.error || data.title || message
+      message = data.message || data.error || data.detail || data.title || message
     } catch { /* not json */ }
     const err = new Error(message)
     err.status = res.status
@@ -99,7 +99,6 @@ export const calendarApi = {
   list: () => api('/api/v1/calendar'),
   manage: (institutionId) => api(qs('/api/v1/calendar/manage', { institutionId })),
   create: (b) => api('/api/v1/calendar/json', { method: 'POST', body: b }), // JSON route; /calendar is multipart-only now
-  submit: (id) => api(`/api/v1/calendar/${id}/submit`, { method: 'POST' }),
   publish: (id) => api(`/api/v1/calendar/${id}/publish`, { method: 'POST', body: {} }),
   reject: (id, reason) => api(`/api/v1/calendar/${id}/reject`, { method: 'POST', body: { reason } }),
   unpublish: (id) => api(`/api/v1/calendar/${id}/unpublish`, { method: 'POST' }),

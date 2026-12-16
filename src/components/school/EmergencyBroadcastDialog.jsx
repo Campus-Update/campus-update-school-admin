@@ -119,7 +119,7 @@ export default function EmergencyBroadcastDialog({ institutionName, onClose, onS
                 <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Enter alert headline" autoComplete="off" />
               </label>
               <label className="emergency-field">
-                <span>Send to <b>*</b></span>
+                <span>Audience <b>*</b></span>
                 <select value={target} onChange={(event) => setTarget(event.target.value)}>
                   {TARGETS.map((option) => (
                     <option key={option.id} value={option.id}>{option.label}</option>
