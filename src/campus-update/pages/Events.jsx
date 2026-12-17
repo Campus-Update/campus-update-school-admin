@@ -378,6 +378,11 @@ export default function Events() {
           const saved = editing
             ? await events.update(editing.id, data)
             : await events.add({ ...data, type: 'Official' });
+          if (saved && saved.saved === false) {
+            setCreating(false);
+            setEditing(saved.item);
+            return false;
+          }
           if (saved !== false) toast(data.status === 'Live' ? 'Published' : editing ? 'Changes saved' : 'Draft saved');
           return saved;
         }}

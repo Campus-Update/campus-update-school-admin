@@ -527,6 +527,11 @@ export default function News() {
           const saved = editing
             ? await content.update(editing.id, data)
             : await content.add(data);
+          if (saved && saved.saved === false) {
+            setCreating(false);
+            setEditing(saved.item);
+            return false;
+          }
           if (saved) toast(data.status === 'Live' ? 'Published' : editing ? 'Changes saved' : 'Draft saved');
           return saved;
         }}

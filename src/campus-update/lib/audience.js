@@ -1,7 +1,7 @@
 const normalizeAudienceName = (value) => String(value || '').trim().toLowerCase();
 
 export function getAudienceRole(profile) {
-  const role = `${profile?.adminRole || ''} ${profile?.role || ''}`.toLowerCase();
+  const role = String(profile?.adminRole || profile?.role || '').toLowerCase();
   if (role.includes('department') || role.includes('dept')) return 'department';
   if (role.includes('faculty')) return 'faculty';
   // Trello: Entire College / Specific Faculty / Specific Department belong to College Admin only.
