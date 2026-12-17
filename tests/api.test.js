@@ -1,0 +1,58 @@
+import { beforeEach, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { contentApi, emergencyApi } from '../src/lib/api.js'
+
+const storage = new Map()
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: (key) => storage.delete(key),
+  },
+})
+globalThis.window = { location: { hash: '', reload: () => { throw new Error('Unexpected reload') } } }
+
+beforeEach(() => {
+  storage.clear()
+  localStorage.setItem('cu-school-token', 'access')
+  localStorage.setItem('cu-school-refresh', 'refresh')
+  localStorage.setItem('cu-school-profile', '{"role":"FacultyAdmin"}')
+  window.location.hash = ''
+})
+
+test('permission denials do not refresh or clear the session', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 403 }))
+  for (const request of [
+    () => contentApi.create({ title: 'News' }),
+    () => contentApi.setStatus('id', 'Published'),
+    () => emergencyApi.send({ title: 'Alert' }),
+  ]) {
+    await assert.rejects(request, { status: 403, message: 'Request failed (403)' })
+  }
+  assert.equal(fetch.mock.callCount(), 3)
+  assert.equal(localStorage.getItem('cu-school-token'), 'access')
+  assert.equal(localStorage.getItem('cu-school-refresh'), 'refresh')
+  assert.equal(localStorage.getItem('cu-school-profile'), '{"role":"FacultyAdmin"}')
+  assert.equal(window.location.hash, '')
+})
+
+test('an expired session still refreshes and retries after a 401', async (t) => {
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    requests.push({ path, authorization: options.headers.Authorization })
+    if (requests.length === 1) return new Response(null, { status: 401 })
+    if (requests.length === 2) {
+      return Response.json({ accessToken: 'new-access', refreshToken: 'new-refresh' })
+    }
+    return Response.json({ id: 'created' })
+  })
+
+  assert.deepEqual(await contentApi.create({ title: 'News' }), { id: 'created' })
+  assert.deepEqual(requests, [
+    { path: '/api/v1/content/json', authorization: 'Bearer access' },
+    { path: '/api/v1/auth/refresh', authorization: undefined },
+    { path: '/api/v1/content/json', authorization: 'Bearer new-access' },
+  ])
+  assert.equal(localStorage.getItem('cu-school-refresh'), 'new-refresh')
+})
