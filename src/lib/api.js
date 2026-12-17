@@ -39,7 +39,7 @@ async function api(path, opts = {}) {
       setAuth(ra)
       headers.Authorization = `Bearer ${getToken()}`
       res = await fetch(API_BASE + path, { ...rest, headers, body: requestBody })
-    } else if (res.status === 401) {
+    } else {
       clearAuth()
       window.location.hash = '/login'
       window.location.reload()
