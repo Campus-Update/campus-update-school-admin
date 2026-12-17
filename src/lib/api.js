@@ -28,7 +28,7 @@ async function api(path, opts = {}) {
   if (auth && getToken()) headers.Authorization = `Bearer ${getToken()}`
   const requestBody = multipart ? rest.body : rest.body ? JSON.stringify(rest.body) : undefined
   let res = await fetch(API_BASE + path, { ...rest, headers, body: requestBody })
-  if (res.status === 401 && auth && localStorage.getItem(REFRESH_KEY)) {
+  if ((res.status === 401 || res.status === 403) && auth && localStorage.getItem(REFRESH_KEY)) {
     const rr = await fetch(API_BASE + '/api/v1/auth/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -39,7 +39,7 @@ async function api(path, opts = {}) {
       setAuth(ra)
       headers.Authorization = `Bearer ${getToken()}`
       res = await fetch(API_BASE + path, { ...rest, headers, body: requestBody })
-    } else {
+    } else if (res.status === 401) {
       clearAuth()
       window.location.hash = '/login'
       window.location.reload()

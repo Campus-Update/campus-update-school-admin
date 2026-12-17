@@ -137,7 +137,8 @@ export default function OverviewPage({ onNavigate, onLogout }) {
     statsApi.weeklyActiveStudents().then((r) => { if (live && r) setWeeklyActive(r.activeStudentCount ?? null); }).catch(() => {});
     return () => { live = false; };
   }, []);
-  const { content, events, institution, toast } = useData()
+  const { content, events, institution, profile, toast } = useData()
+  const canBroadcast = ['LeadSchoolAdmin', 'SuperAdmin'].includes(profile?.adminRole)
 
   // Emergency broadcast = urgent Announcement submitted for approval (contract §4) + image via /media/content.
   const broadcast = async (a) => {
@@ -179,14 +180,16 @@ export default function OverviewPage({ onNavigate, onLogout }) {
                 <h2 className="text-xl font-medium leading-[26px] text-[#17171B] md:text-2xl">Good morning, John.</h2>
                 <p className="text-sm leading-[17px] text-[#6E6E73]">Here's what is happening across Campus Update today.</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setBroadcastOpen(true)}
-                className="flex h-[50px] w-full shrink-0 items-center justify-center gap-3 rounded-[10px] bg-gradient-to-b from-[#C4271C] to-[#7E150C] px-6 text-sm font-semibold leading-4 text-white hover:opacity-95 md:w-auto"
-              >
-                <MegaphoneIcon className="h-5 w-5" stroke="#fff" />
-                Broadcast Emergency Alert
-              </button>
+              {canBroadcast && (
+                <button
+                  type="button"
+                  onClick={() => setBroadcastOpen(true)}
+                  className="flex h-[50px] w-full shrink-0 items-center justify-center gap-3 rounded-[10px] bg-gradient-to-b from-[#C4271C] to-[#7E150C] px-6 text-sm font-semibold leading-4 text-white hover:opacity-95 md:w-auto"
+                >
+                  <MegaphoneIcon className="h-5 w-5" stroke="#fff" />
+                  Broadcast Emergency Alert
+                </button>
+              )}
             </div>
           </div>
 
