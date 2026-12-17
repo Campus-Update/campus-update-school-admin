@@ -56,3 +56,21 @@ test('an expired session still refreshes and retries after a 401', async (t) => 
   ])
   assert.equal(localStorage.getItem('cu-school-refresh'), 'new-refresh')
 })
+
+test('publishing uses the created status and avoids redundant requests', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ id: 'draft', status: 'Published' }))
+  const published = { id: 'live', status: 'Published' }
+  assert.deepEqual(await contentApi.publishCreated(published), published)
+  assert.equal(fetch.mock.callCount(), 0)
+
+  assert.deepEqual(await contentApi.publishCreated({ id: 'draft', status: 'Draft' }), { id: 'draft', status: 'Published' })
+  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(fetch.mock.calls[0].arguments[0], '/api/v1/content/draft/status')
+  assert.equal(fetch.mock.calls[0].arguments[1].method, 'PATCH')
+  assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body), { status: 'Published' })
+})
+
+test('a failed publish of a newly created draft is surfaced', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 403 }))
+  await assert.rejects(() => contentApi.publishCreated({ id: 'draft', status: 'Draft' }), { status: 403 })
+})

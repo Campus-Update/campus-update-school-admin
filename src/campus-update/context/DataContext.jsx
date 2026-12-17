@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePersistentState } from '../lib/storage.js';
 import { nextId } from '../lib/format.js';
+import { canCreateContentDraft } from '../lib/audience.js';
 import {
   DEFAULT_INSTITUTION, DEFAULT_PREFS, DEFAULT_PROFILE,
   makeAlerts,
@@ -390,6 +391,13 @@ export function DataProvider({ children }) {
       rows: items.filter((r) => r.type !== 'Advertisement' && r.status !== 'Archived'),
       error: contentError,
       add: async (r) => {
+        const requestedStatus = STATUS_TO_API[r.status] || 'Draft';
+        if (requestedStatus === 'Draft' && !canCreateContentDraft(profile)) {
+          const message = 'Drafts are unavailable for this account because new content is published immediately.';
+          setSaveError(message);
+          toast(message);
+          return false;
+        }
         let created;
         try {
           created = await contentApi.create(toApi(
@@ -405,29 +413,33 @@ export function DataProvider({ children }) {
           return false;
         }
 
-        const draft = fromApi(created);
-        setItems((c) => [draft, ...c.filter((item) => item.id !== draft.id)]);
+        const createdItem = fromApi(created);
+        let savedItem = createdItem;
+        let imageError = '';
+        setItems((c) => [createdItem, ...c.filter((item) => item.id !== createdItem.id)]);
         if (r.imageFile) {
           const form = new FormData();
           form.append('file', r.imageFile);
-          await mediaApi.content(created.id, form).catch((e) => toast(`Draft saved, but image upload failed: ${e.message}`));
+          await mediaApi.content(created.id, form).catch((e) => { imageError = e.message; });
         }
-        const requestedStatus = STATUS_TO_API[r.status] || 'Draft';
         if (requestedStatus !== 'Draft') {
           try {
-            const published = await contentApi.setStatus(created.id, requestedStatus);
-            setItems((c) => c.map((item) => item.id === created.id ? fromApi(published) : item));
+            const published = await contentApi.publishCreated(created);
+            const publishedItem = fromApi(published);
+            savedItem = publishedItem;
+            setItems((c) => c.map((item) => item.id === created.id ? publishedItem : item));
           } catch (e) {
             const message = e.status
               ? `Draft saved, but publishing failed: ${e.message}`
               : `Draft saved, but publishing could not be confirmed. Check its status before retrying: ${e.message}`;
-            setSaveError(message);
-            toast(message);
+            const error = imageError ? `${message} Image upload also failed: ${imageError}` : message;
+            setSaveError(error);
+            toast(error);
             loadContent();
-            return { saved: false, item: draft };
+            return { saved: false, item: savedItem };
           }
         }
-        return true;
+        return { saved: true, item: savedItem, imageError };
       },
       update: async (id, patch) => {
         const prev = items.find((x) => x.id === id);

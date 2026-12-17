@@ -9,6 +9,10 @@ export function getAudienceRole(profile) {
   return 'institution';
 }
 
+export function canCreateContentDraft(profile) {
+  return getAudienceRole(profile) === 'institution';
+}
+
 export function getAudienceOptions(profile, options) {
   const departments = options.filter((option) => option.departmentId && !option.programmeId);
   const faculties = options.filter((option) => option.facultyId && !option.departmentId);
