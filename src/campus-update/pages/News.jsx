@@ -8,7 +8,7 @@ import { StatusPill, TypePill } from '../components/Pills.jsx';
 import ContentCell, { openOf, reachOf } from '../components/ContentCell.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { useData } from '../context/DataContext.jsx';
-import { canCreateContentDraft, getAudienceOptions, getAudienceRole } from '../lib/audience.js';
+import { getAudienceOptions, getAudienceRole } from '../lib/audience.js';
 import { CONTENT_TYPES, STATUSES } from '../data/metrics.js';
 import { fmtDateTime } from '../lib/format.js';
 
@@ -400,9 +400,8 @@ function ArticleEditor({ item, onBack, onSave }) {
       </div>
       {error && <p className="article-error" role="alert">{error}</p>}
       {saveError && <p className="article-error" role="alert">{saveError}</p>}
-      {!editing && !canCreateContentDraft(profile) && <p>Drafts are unavailable for this account.</p>}
       <div className="article-actions">
-        <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving || (!editing && !canCreateContentDraft(profile))}>
+        <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>
           {editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} />
         </button>
         <button type="submit" name="action" value="publish" className="btn btn-primary" disabled={saving}>
@@ -528,15 +527,7 @@ export default function News() {
           const saved = editing
             ? await content.update(editing.id, data)
             : await content.add(data);
-          if (saved && saved.saved === false) {
-            setCreating(false);
-            setEditing(saved.item);
-            return false;
-          }
-          if (saved) {
-            const result = (saved.item?.status || data.status) === 'Live' ? 'Published' : editing ? 'Changes saved' : 'Draft saved';
-            toast(saved.imageError ? `${result}, but image upload failed: ${saved.imageError}` : result);
-          }
+          if (saved) toast(data.status === 'Live' ? 'Published' : editing ? 'Changes saved' : 'Draft saved');
           return saved;
         }}
       />

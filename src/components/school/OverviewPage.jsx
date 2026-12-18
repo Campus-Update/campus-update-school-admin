@@ -137,7 +137,15 @@ export default function OverviewPage({ onNavigate, onLogout }) {
     statsApi.weeklyActiveStudents().then((r) => { if (live && r) setWeeklyActive(r.activeStudentCount ?? null); }).catch(() => {});
     return () => { live = false; };
   }, []);
-  const { content, events, institution, toast } = useData()
+  const { content, events, institution, toast, profile } = useData()
+  // Backend tells us per account whether broadcasting is allowed (§17). Without
+  // this the dialog happily collects a message and the POST comes back 403.
+  const canBroadcast = profile?.permissions?.canBroadcastEmergency !== false
+  // Address the signed-in administrator, not a hardcoded placeholder.
+  const todayLabel = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  const greetingName = (profile?.first || '').trim()
+  const greetingHour = new Date().getHours()
+  const greeting = greetingHour < 12 ? 'Good morning' : greetingHour < 17 ? 'Good afternoon' : 'Good evening'
 
   // Emergency broadcast = urgent Announcement submitted for approval (contract §4) + image via /media/content.
   const broadcast = async (a) => {
@@ -172,17 +180,19 @@ export default function OverviewPage({ onNavigate, onLogout }) {
           {/* Greeting + emergency alert */}
           <div className="flex flex-col gap-4 md:gap-5">
             <span className="w-fit rounded-[10px] border border-[#E7E7EA] bg-white px-4 py-2.5 text-sm font-medium leading-4 text-[#17171B]">
-              Mon, 25 Aug 2025
+              {todayLabel}
             </span>
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div className="flex min-w-0 flex-col gap-1.5">
-                <h2 className="text-xl font-medium leading-[26px] text-[#17171B] md:text-2xl">Good morning, John.</h2>
+                <h2 className="text-xl font-medium leading-[26px] text-[#17171B] md:text-2xl">{greetingName ? `${greeting}, ${greetingName}.` : `${greeting}.`}</h2>
                 <p className="text-sm leading-[17px] text-[#6E6E73]">Here's what is happening across Campus Update today.</p>
               </div>
               <button
                 type="button"
-                onClick={() => setBroadcastOpen(true)}
-                className="flex h-[50px] w-full shrink-0 items-center justify-center gap-3 rounded-[10px] bg-gradient-to-b from-[#C4271C] to-[#7E150C] px-6 text-sm font-semibold leading-4 text-white hover:opacity-95 md:w-auto"
+                onClick={() => (canBroadcast ? setBroadcastOpen(true) : toast('Only a lead school administrator can broadcast emergency alerts.'))}
+                aria-disabled={!canBroadcast}
+                title={canBroadcast ? undefined : 'Only a lead school administrator can broadcast emergency alerts.'}
+                className={`flex h-[50px] w-full shrink-0 items-center justify-center gap-3 rounded-[10px] bg-gradient-to-b from-[#C4271C] to-[#7E150C] px-6 text-sm font-semibold leading-4 text-white md:w-auto ${canBroadcast ? 'hover:opacity-95' : 'opacity-50'}`}
               >
                 <MegaphoneIcon className="h-5 w-5" stroke="#fff" />
                 Broadcast Emergency Alert

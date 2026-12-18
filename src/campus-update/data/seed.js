@@ -74,8 +74,8 @@ export const makeAlerts = () => [
 ];
 
 export const DEFAULT_PROFILE = {
-  first: 'John',
-  last: 'Doe',
+  first: '',
+  last: '',
   phone: '+234 801 234 5678',
   email: 'john.doe@uniosun.example',
   role: 'Faculty administrator',

@@ -7,7 +7,7 @@ import ItemDetailsDialog from '../components/ItemDetailsDialog.jsx';
 import { ScopePill, StatusPill } from '../components/Pills.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { useData } from '../context/DataContext.jsx';
-import { canCreateContentDraft, getAudienceOptions, getAudienceRole } from '../lib/audience.js';
+import { getAudienceOptions, getAudienceRole } from '../lib/audience.js';
 import { fmtDateTime, fmtNum, toDate } from '../lib/format.js';
 
 const eventDetailDate = (value, options) => {
@@ -324,10 +324,9 @@ function EventEditor({ item, onBack, onSave }) {
 
       {error && <p className="event-error" role="alert">{error}</p>}
       {saveError && <p className="event-error" role="alert">{saveError}</p>}
-      {!editing && !canCreateContentDraft(profile) && <p>Drafts are unavailable for this account.</p>}
 
       <div className="event-actions">
-        <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving || (!editing && !canCreateContentDraft(profile))}>{editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} /></button>
+        <button type="submit" name="action" value="draft" className="btn btn-line" disabled={saving}>{editing ? 'Save Changes' : 'Save Draft'} <Icon n="save" s={15} /></button>
         <button type="submit" name="action" value="publish" className="btn btn-primary" disabled={saving}>{saving ? 'Publishing...' : editing ? 'Save & Publish' : 'Publish now'} <Icon n="send" s={16} /></button>
       </div>
     </form>
@@ -379,15 +378,7 @@ export default function Events() {
           const saved = editing
             ? await events.update(editing.id, data)
             : await events.add({ ...data, type: 'Official' });
-          if (saved && saved.saved === false) {
-            setCreating(false);
-            setEditing(saved.item);
-            return false;
-          }
-          if (saved !== false) {
-            const result = (saved.item?.status || data.status) === 'Live' ? 'Published' : editing ? 'Changes saved' : 'Draft saved';
-            toast(saved.imageError ? `${result}, but image upload failed: ${saved.imageError}` : result);
-          }
+          if (saved !== false) toast(data.status === 'Live' ? 'Published' : editing ? 'Changes saved' : 'Draft saved');
           return saved;
         }}
       />

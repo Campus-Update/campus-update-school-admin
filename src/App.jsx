@@ -5,6 +5,7 @@ import OverviewPage from './components/school/OverviewPage.jsx'
 import ModulePage from './components/school/ModulePage.jsx'
 import { DataProvider } from './campus-update/context/DataContext.jsx'
 import { clearAuth, getAuth } from './lib/api.js'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import NewsPage from './campus-update/pages/News.jsx'
 import EventsPage from './campus-update/pages/Events.jsx'
 import CalendarPage from './campus-update/pages/Calendar.jsx'
@@ -53,13 +54,21 @@ function SchoolAdminApp({ onLogout }) {
     if (PAGES.includes(id) || id === 'overview') window.location.hash = `/${id}`
   }
 
-  if (route === 'overview') return <OverviewPage onNavigate={navigate} onLogout={onLogout} />
-  const [title, subtitle] = TITLES[route]
-  const Page = PAGE_COMPONENTS[route]
+  // A crash in any page used to unmount React and leave a blank screen.
   return (
-    <ModulePage active={route} title={title} subtitle={subtitle} onNavigate={navigate} onLogout={onLogout}>
-      <Page />
-    </ModulePage>
+    <ErrorBoundary routeKey={route}>
+      {route === 'overview'
+        ? <OverviewPage onNavigate={navigate} onLogout={onLogout} />
+        : (() => {
+            const [title, subtitle] = TITLES[route]
+            const Page = PAGE_COMPONENTS[route]
+            return (
+              <ModulePage active={route} title={title} subtitle={subtitle} onNavigate={navigate} onLogout={onLogout}>
+                <Page />
+              </ModulePage>
+            )
+          })()}
+    </ErrorBoundary>
   )
 }
 
