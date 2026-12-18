@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePersistentState } from '../lib/storage.js';
 import { nextId } from '../lib/format.js';
+import { canCreateContentDraft } from '../lib/audience.js';
 import {
   DEFAULT_INSTITUTION, DEFAULT_PREFS, DEFAULT_PROFILE,
   makeAlerts,
@@ -130,7 +131,7 @@ function useLocalCollection(key, seed) {
   );
 }
 
-const ROLE_LABEL = { LeadSchoolAdmin: 'Institution administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', SchoolAdmin: 'Institution administrator', InstitutionAdmin: 'Institution administrator', Staff: 'Staff', SuperAdmin: 'Platform administrator' };
+const ROLE_LABEL = { LeadSchoolAdmin: 'Institution administrator', CollegeAdmin: 'College administrator', FacultyAdmin: 'Faculty administrator', DepartmentAdmin: 'Department administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', SchoolAdmin: 'Institution administrator', InstitutionAdmin: 'Institution administrator', Staff: 'Staff', SuperAdmin: 'Platform administrator' };
 
 export function DataProvider({ children }) {
   const [items, setItems] = useState([]);
@@ -282,15 +283,15 @@ export function DataProvider({ children }) {
           first: p.firstName || prev.first,
           last: p.lastName || prev.last,
           email: p.email || prev.email,
-          role: ROLE_LABEL[p.role] || prev.role,
-          adminRole: p.role || prev.adminRole,
-          permissions: p.permissions || prev.permissions,
-          institutionId: p.institutionId || prev.institutionId,
-          collegeId: p.collegeId || prev.collegeId,
-          facultyId: p.facultyId || p.faculty?.id || prev.facultyId,
-          facultyName: p.facultyName || p.faculty?.name || prev.facultyName,
-          departmentId: p.departmentId || p.department?.id || prev.departmentId,
-          departmentName: p.departmentName || p.department?.name || prev.departmentName,
+          role: ROLE_LABEL[p.role] || p.role || '',
+          adminRole: p.role || '',
+          permissions: p.permissions || null,
+          institutionId: p.institutionId || null,
+          collegeId: p.collegeId || null,
+          facultyId: p.facultyId || p.faculty?.id || null,
+          facultyName: p.facultyName || p.faculty?.name || null,
+          departmentId: p.departmentId || p.department?.id || null,
+          departmentName: p.departmentName || p.department?.name || null,
         }));
         acadRef.current = {
           institutionId: p.institutionId,
@@ -389,63 +390,97 @@ export function DataProvider({ children }) {
     () => ({
       rows: items.filter((r) => r.type !== 'Advertisement' && r.status !== 'Archived'),
       error: contentError,
-      add: (r) =>
-        contentApi
-          .create(toApi(
+      add: async (r) => {
+        const requestedStatus = STATUS_TO_API[r.status] || 'Draft';
+        if (requestedStatus === 'Draft' && !canCreateContentDraft(profile)) {
+          const message = 'Drafts are unavailable for this account because new content is published immediately.';
+          setSaveError(message);
+          toast(message);
+          return false;
+        }
+        let created;
+        try {
+          created = await contentApi.create(toApi(
             { ...r, type: r.type || 'News' },
             true,
             acadRef.current.institutionId,
             audienceRef.current,
             profile?.adminRole === 'CollegeAdmin' ? profile?.collegeId : null,
-          ))
-          .then(async (created) => {
-            if (r.imageFile) {
-              const form = new FormData();
-              form.append('file', r.imageFile);
-              await mediaApi.content(created.id, form).catch((e) => toast(`Alert saved, but image upload failed: ${e.message}`));
-            }
-            const requestedStatus = STATUS_TO_API[r.status] || 'Draft';
-            const applyStatus = requestedStatus === 'Draft'
-              ? Promise.resolve()
-              : contentApi.setStatus(created.id, requestedStatus);
-            return applyStatus.then(() => {
-              setItems((c) => [fromApi({ ...created, status: requestedStatus }), ...c]);
-              return true;
-            });
-          })
-          .catch((e) => {
-            setSaveError(`Nothing was saved — the server rejected the request (${e.message}).`);
-            toast(`Could not save: ${e.message}`);
-            return false;
-          }),
-      update: (id, patch) => {
+          ));
+        } catch (e) {
+          setSaveError(`Could not save: ${e.message}`);
+          toast(`Could not save: ${e.message}`);
+          return false;
+        }
+
+        const createdItem = fromApi(created);
+        let savedItem = createdItem;
+        let imageError = '';
+        setItems((c) => [createdItem, ...c.filter((item) => item.id !== createdItem.id)]);
+        if (r.imageFile) {
+          const form = new FormData();
+          form.append('file', r.imageFile);
+          await mediaApi.content(created.id, form).catch((e) => { imageError = e.message; });
+        }
+        if (requestedStatus !== 'Draft') {
+          try {
+            const published = await contentApi.publishCreated(created);
+            const publishedItem = fromApi(published);
+            savedItem = publishedItem;
+            setItems((c) => c.map((item) => item.id === created.id ? publishedItem : item));
+          } catch (e) {
+            const message = e.status
+              ? `Draft saved, but publishing failed: ${e.message}`
+              : `Draft saved, but publishing could not be confirmed. Check its status before retrying: ${e.message}`;
+            const error = imageError ? `${message} Image upload also failed: ${imageError}` : message;
+            setSaveError(error);
+            toast(error);
+            loadContent();
+            return { saved: false, item: savedItem };
+          }
+        }
+        return { saved: true, item: savedItem, imageError };
+      },
+      update: async (id, patch) => {
         const prev = items.find((x) => x.id === id);
         const next = { ...prev, ...patch };
-        setItems((c) => c.map((x) => (x.id === id ? next : x)));
-        return contentApi
-          .update(id, toApi(
-            next,
-            false,
-            acadRef.current.institutionId,
-            audienceRef.current,
-            profile?.adminRole === 'CollegeAdmin' ? profile?.collegeId : null,
-          ))
-          .then(async (updated) => {
+        const statusOnly = Object.keys(patch).length === 1 && !!patch.status;
+        let contentSaved = false;
+        try {
+          if (!statusOnly) {
+            await contentApi.update(id, toApi(
+              next,
+              false,
+              acadRef.current.institutionId,
+              audienceRef.current,
+              profile?.adminRole === 'CollegeAdmin' ? profile?.collegeId : null,
+            ));
+            contentSaved = true;
             if (patch.imageFile) {
               const form = new FormData();
               form.append('file', patch.imageFile);
               await mediaApi.content(id, form).catch((e) => toast(`Saved, but image upload failed: ${e.message}`));
             }
-            return updated;
-          })
-          .then(() => (patch.status && patch.status !== prev?.status ? contentApi.setStatus(id, STATUS_TO_API[patch.status] || patch.status) : null))
-          .then(() => true)
-          .catch((e) => {
-            setSaveError(`Nothing was saved — the server rejected the request (${e.message}).`);
-            toast(`Save failed: ${e.message}`);
-            loadContent(); // revert optimistic row to server truth
-            return false;
-          });
+          }
+          if (patch.status && patch.status !== prev?.status) {
+            const updated = await contentApi.setStatus(id, STATUS_TO_API[patch.status] || patch.status);
+            setItems((c) => c.map((x) => x.id === id ? fromApi(updated) : x));
+          } else if (contentSaved) {
+            setItems((c) => c.map((x) => x.id === id ? next : x));
+          }
+          return true;
+        } catch (e) {
+          if (contentSaved) {
+            setSaveError(e.status
+              ? `Changes saved, but publishing failed: ${e.message}`
+              : `Changes saved, but publishing could not be confirmed. Check its status before retrying: ${e.message}`);
+          } else {
+            setSaveError(`Could not ${statusOnly ? 'publish' : 'save'}: ${e.message}`);
+          }
+          toast(`Save failed: ${e.message}`);
+          loadContent();
+          return false;
+        }
       },
       remove: (id) =>
         contentApi
@@ -453,7 +488,7 @@ export function DataProvider({ children }) {
           .then(() => setItems((c) => c.filter((x) => x.id !== id)))
           .catch((e) => toast(`Delete failed: ${e.message}`)),
     }),
-    [items, contentError, toast, profile],
+    [items, contentError, toast, profile, loadContent],
   );
 
   const events = useMemo(

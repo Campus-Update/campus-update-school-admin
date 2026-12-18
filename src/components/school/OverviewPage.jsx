@@ -138,14 +138,11 @@ export default function OverviewPage({ onNavigate, onLogout }) {
     return () => { live = false; };
   }, []);
   const { content, events, institution, toast, profile } = useData()
-  // Backend tells us per account whether broadcasting is allowed (§17). Without
-  // this the dialog happily collects a message and the POST comes back 403.
-  const canBroadcast = profile?.permissions?.canBroadcastEmergency !== false
-  // Address the signed-in administrator, not a hardcoded placeholder.
-  const todayLabel = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  // Address the signed-in administrator instead of a hardcoded placeholder.
   const greetingName = (profile?.first || '').trim()
   const greetingHour = new Date().getHours()
   const greeting = greetingHour < 12 ? 'Good morning' : greetingHour < 17 ? 'Good afternoon' : 'Good evening'
+  const todayLabel = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
   // Emergency broadcast = urgent Announcement submitted for approval (contract §4) + image via /media/content.
   const broadcast = async (a) => {
@@ -189,10 +186,8 @@ export default function OverviewPage({ onNavigate, onLogout }) {
               </div>
               <button
                 type="button"
-                onClick={() => (canBroadcast ? setBroadcastOpen(true) : toast('Only a lead school administrator can broadcast emergency alerts.'))}
-                aria-disabled={!canBroadcast}
-                title={canBroadcast ? undefined : 'Only a lead school administrator can broadcast emergency alerts.'}
-                className={`flex h-[50px] w-full shrink-0 items-center justify-center gap-3 rounded-[10px] bg-gradient-to-b from-[#C4271C] to-[#7E150C] px-6 text-sm font-semibold leading-4 text-white md:w-auto ${canBroadcast ? 'hover:opacity-95' : 'opacity-50'}`}
+                onClick={() => setBroadcastOpen(true)}
+                className="flex h-[50px] w-full shrink-0 items-center justify-center gap-3 rounded-[10px] bg-gradient-to-b from-[#C4271C] to-[#7E150C] px-6 text-sm font-semibold leading-4 text-white hover:opacity-95 md:w-auto"
               >
                 <MegaphoneIcon className="h-5 w-5" stroke="#fff" />
                 Broadcast Emergency Alert

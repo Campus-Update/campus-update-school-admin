@@ -101,7 +101,7 @@ export default function EmergencyBroadcastDialog({ institutionName, onClose, onS
       setStage('success')
     } catch (sendError) {
       const message = sendError?.status === 403
-        ? 'Your account is not allowed to broadcast emergency alerts — only a lead school administrator can. Ask your admin to raise your permissions, or send this as a normal announcement instead.'
+        ? 'Your account does not have permission to broadcast emergency alerts yet. Ask your institution administrator to enable emergency broadcasts for your role, then try again.'
         : (sendError.message || 'Could not send the emergency alert. Try again.')
       setError(message)
       setStage('compose')
