@@ -1,0 +1,7 @@
+[build]
+  # node scripts/netlify-redirects.mjs --spa writes dist/_redirects with the API
+  # origin for THIS deploy's branch: main -> production API, develop -> staging
+  # API. Do not hardcode the API host here again; netlify.toml redirect rules
+  # take precedence over _redirects and would pin every environment to one API.
+  command = "npm run build && node scripts/netlify-redirects.mjs --spa"
+  publish = "dist"
