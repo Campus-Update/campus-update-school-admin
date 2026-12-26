@@ -8,7 +8,8 @@ const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.l
 const pct = (n) => (n == null ? '—' : `${n}%`);
 
 export default function Statistics() {
-  const { content } = useData();
+  const { content, institutionStats } = useData();
+  const { weeklyActive } = institutionStats;
 
   const { openRate, urgentRate, ranked } = useMemo(() => {
     const live = content.rows.filter((c) => c.status === 'Live');
@@ -54,7 +55,7 @@ export default function Statistics() {
     <div>
       <div className="stats4" style={{ marginTop: 2 }}>
         <div className="stat"><h3>Notification open rate</h3><div className="v">{pct(openRate)}</div><div className="s" style={{ color: '#18181b' }}>Urgent notices: {pct(urgentRate)}</div></div>
-        <div className="stat"><h3>Weekly active students</h3><div className="v">—</div><div className="s">No backend endpoint yet</div></div>
+        <div className="stat"><h3>Weekly active students</h3><div className="v">{weeklyActive.value ?? '—'}</div><div className="s">{weeklyActive.error ? (weeklyActive.value == null ? 'Unable to load weekly activity' : 'Last known count · refresh failed') : 'Live from institution stats'}</div>{weeklyActive.error && <div className="s" role="status">{weeklyActive.error}</div>}</div>
         <div className="stat"><h3>Median publish time</h3><div className="v">{medianPublish == null ? '—' : fmtDuration(Math.round(medianPublish)).replace(/ 0s$/, '')}</div><div className="s">Draft to live</div></div>
         <div className="stat"><h3>Calendar opens</h3><div className="v">—</div><div className="s">No backend endpoint yet</div></div>
       </div>

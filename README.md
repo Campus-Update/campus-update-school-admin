@@ -7,6 +7,7 @@ React + Vite + Tailwind implementation of the Super admin dashboard (Figma file 
 ```bash
 npm install
 npm run dev        # http://localhost:5174
+npm test           # API and live refresh tests
 npm run build      # production build (CI check)
 ```
 
@@ -44,3 +45,8 @@ public/
 
 Navigation between pages is state + hash based (`#/users`); sidebar Overview / Users are wired,
 the rest are placeholders for future work.
+
+The Overview refreshes registered student and staff totals and weekly active students every
+15 seconds while visible, and when the tab is focused or becomes visible. Counts come from
+the institution user totals; department registration totals are used if user totals are not
+available to the account. Failed refreshes keep the last known counts visible and show an error.

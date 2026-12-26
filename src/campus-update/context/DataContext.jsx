@@ -6,7 +6,8 @@ import {
   DEFAULT_INSTITUTION, DEFAULT_PREFS, DEFAULT_PROFILE,
   makeAlerts,
 } from '../data/seed.js';
-import { adminsApi, authApi, calendarApi, contentApi, departmentsApi, institutionsApi, mediaApi, schoolsApi } from '../../lib/api.js';
+import { adminsApi, authApi, calendarApi, contentApi, departmentsApi, institutionUsersApi, institutionsApi, mediaApi, schoolsApi, statsApi } from '../../lib/api.js';
+import { INITIAL_INSTITUTION_STATS, startInstitutionStatsPolling } from '../../lib/institutionStats.js';
 
 const Ctx = createContext(null);
 export const useData = () => useContext(Ctx);
@@ -142,7 +143,9 @@ export function DataProvider({ children }) {
   const [calendarRows, setCalendarRows] = useState([]);
   const [calendarError, setCalendarError] = useState(false);
   const contentRequest = useRef(null);
+  const contentRefreshQueued = useRef(null);
   const calendarRequest = useRef(null);
+  const [institutionStats, setInstitutionStats] = useState(INITIAL_INSTITUTION_STATS);
   const alerts = useLocalCollection('alerts', makeAlerts);
   const [profile, setProfileState] = usePersistentState('profile', DEFAULT_PROFILE);
   const [institution, setInstitution] = usePersistentState('institution', DEFAULT_INSTITUTION);
@@ -204,8 +207,16 @@ export function DataProvider({ children }) {
     },
   }), [adminRows, adminsLoaded, loadAdmins]);
 
-  const loadContent = useCallback(() => {
-    if (contentRequest.current) return contentRequest.current;
+  const loadContent = useCallback((force = false) => {
+    if (contentRequest.current) {
+      if (force && !contentRefreshQueued.current) {
+        contentRefreshQueued.current = contentRequest.current.then(() => {
+          contentRefreshQueued.current = null;
+          return loadContent();
+        });
+      }
+      return contentRefreshQueued.current || contentRequest.current;
+    }
     const request = contentApi
       .list({ pageSize: 200 })
       .then((rows) => {
@@ -256,6 +267,12 @@ export function DataProvider({ children }) {
   useEffect(() => {
     loadCalendar();
   }, [loadCalendar]);
+
+  useEffect(() => startInstitutionStatsPolling({
+    users: institutionUsersApi,
+    stats: statsApi,
+    onChange: (key, result) => setInstitutionStats((prev) => ({ ...prev, [key]: result })),
+  }), []);
 
   useEffect(() => {
     const refreshVisibleData = () => {
@@ -600,7 +617,7 @@ export function DataProvider({ children }) {
 
   const value = {
     content, events, calendar, admins, alerts, audienceOptions, collegeOptions,
-    profile, setProfile, institution, setInstitution, prefs, setPrefs, loadContent,
+    profile, setProfile, institution, setInstitution, prefs, setPrefs, loadContent, institutionStats,
     toast, toastMsg, saveError, setSaveError,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

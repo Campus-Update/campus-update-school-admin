@@ -129,6 +129,10 @@ export const institutionsApi = {
   mine: async () => { const r = await api('/api/v1/institutions'); return Array.isArray(r) ? r : (r?.items || []); },
 };
 
+export const institutionUsersApi = {
+  list: (params = {}) => api(qs('/api/v1/institution/users', params)),
+};
+
 // Institution statistics (standup 01/11): school tokens are scoped to their own institution.
 export const statsApi = {
   registrationsByDepartment: () => api('/api/v1/institution/stats/registrations-by-department'),

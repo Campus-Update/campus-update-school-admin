@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { emergencyApi, statsApi } from '../../lib/api.js'
+import { useState } from 'react'
+import { emergencyApi } from '../../lib/api.js'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import EmergencyBroadcastDialog from './EmergencyBroadcastDialog.jsx'
@@ -12,7 +12,7 @@ import {
   ActivityIcon,
 } from './Icons.jsx'
 import { useData } from '../../campus-update/context/DataContext.jsx'
-import { relativeTime } from '../../campus-update/lib/format.js'
+import { fmtToday, greeting, relativeTime } from '../../campus-update/lib/format.js'
 
 const TYPE_STYLES = {
   Urgent: { text: '#C2410C', bg: '#FFF1E7', dot: '#EA580C' },
@@ -51,7 +51,7 @@ function StatCard({ title, value, sub, hero = false }) {
       <div className="flex flex-col gap-6 rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#312E81] px-6 py-6 text-white md:px-7 md:py-7">
         <p className="text-base font-medium leading-[18px] md:text-lg">{title}</p>
         <div className="flex flex-col gap-3">
-          <p className="text-4xl font-medium leading-[41px]">{value}</p>
+          <p aria-live="polite" className="text-4xl font-medium leading-[41px]">{value}</p>
           <p className="flex items-center gap-2 text-sm leading-[15px] text-white/90">
             <svg viewBox="0 0 16 16" className="h-4 w-4" stroke="#fff" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round">
               <path d="M2 12.5 6.5 8l2.8 2.8L14 5.5M14 9.5v-4h-4" />
@@ -66,7 +66,7 @@ function StatCard({ title, value, sub, hero = false }) {
     <div className="flex flex-col gap-6 rounded-xl border border-[#E7E7EA] bg-white px-6 py-6 md:px-7 md:py-7">
       <p className="text-base font-medium leading-[18px] text-[#17171B] md:text-lg">{title}</p>
       <div className="flex flex-col gap-3">
-        <p className="text-4xl font-medium leading-[41px] text-[#17171B]">{value}</p>
+        <p aria-live="polite" className="text-4xl font-medium leading-[41px] text-[#17171B]">{value}</p>
         <p className="text-sm leading-[15px] text-[#6E6E73]">{sub}</p>
       </div>
     </div>
@@ -123,27 +123,15 @@ function EmptyBox({ title }) {
 }
 
 export default function OverviewPage({ onNavigate, onLogout }) {
-  const [studentCount, setStudentCount] = useState(null);
-  const [staffCount, setStaffCount] = useState(null);
-  const [weeklyActive, setWeeklyActive] = useState(null);
-  useEffect(() => {
-    let live = true;
-    statsApi.registrationsByDepartment().then((rows) => {
-      if (!live) return;
-      const list = Array.isArray(rows) ? rows : [];
-      setStudentCount(list.reduce((a, r) => a + (r.studentRegistrations || 0), 0));
-      setStaffCount(list.reduce((a, r) => a + (r.staffRegistrations || 0), 0));
-    }).catch(() => {});
-    statsApi.weeklyActiveStudents().then((r) => { if (live && r) setWeeklyActive(r.activeStudentCount ?? null); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
-  const { content, events, institution, toast } = useData()
+  const { content, events, institution, institutionStats, profile, toast, loadContent } = useData()
+  const { students, staff, weeklyActive } = institutionStats;
 
   // Emergency broadcast = urgent Announcement submitted for approval (contract §4) + image via /media/content.
   const broadcast = async (a) => {
     // Contract §17: instant published Urgent Announcement to all active students + staff.
     await emergencyApi.send({ title: a.title, body: a.message, summary: null, targetAudience: a.targetAudience ?? 0 });
     toast(`Emergency alert published to all active ${(a.audienceLabel || 'students and staff').toLowerCase()}.`);
+    loadContent(true);
   };
   const urgentAlert = content.rows.find((r) => r.priority === 'Urgent');
   const ACTIVITY = content.rows.slice(0, 5).map((r) => ({
@@ -172,11 +160,11 @@ export default function OverviewPage({ onNavigate, onLogout }) {
           {/* Greeting + emergency alert */}
           <div className="flex flex-col gap-4 md:gap-5">
             <span className="w-fit rounded-[10px] border border-[#E7E7EA] bg-white px-4 py-2.5 text-sm font-medium leading-4 text-[#17171B]">
-              Mon, 25 Aug 2025
+              {fmtToday()}
             </span>
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div className="flex min-w-0 flex-col gap-1.5">
-                <h2 className="text-xl font-medium leading-[26px] text-[#17171B] md:text-2xl">Good morning, John.</h2>
+                <h2 className="text-xl font-medium leading-[26px] text-[#17171B] md:text-2xl">{greeting()}{profile.first ? `, ${profile.first}` : ''}.</h2>
                 <p className="text-sm leading-[17px] text-[#6E6E73]">Here's what is happening across Campus Update today.</p>
               </div>
               <button
@@ -192,11 +180,16 @@ export default function OverviewPage({ onNavigate, onLogout }) {
 
           {/* Stats */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:gap-6 xl:grid-cols-4">
-            <StatCard hero title="Registered students" value={studentCount ?? '—'} sub={weeklyActive == null ? 'Awaiting school metrics endpoint' : `${weeklyActive} students active this week`} />
-            <StatCard title="Registered staff" value={staffCount ?? '—'} sub={staffCount == null ? 'Awaiting school metrics endpoint' : 'Live from institution stats'} />
+            <StatCard hero title="Registered students" value={students.value ?? '—'} sub={students.error ? (students.value == null ? 'Unable to load registered students' : 'Last known count · refresh failed') : weeklyActive.error ? (weeklyActive.value == null ? 'Weekly activity unavailable' : `${weeklyActive.value} students active this week · refresh failed`) : weeklyActive.value == null ? 'Loading weekly activity…' : `${weeklyActive.value} students active this week`} />
+            <StatCard title="Registered staff" value={staff.value ?? '—'} sub={staff.error ? (staff.value == null ? 'Unable to load registered staff' : 'Last known count · refresh failed') : staff.value == null ? 'Loading institution stats…' : 'Live from institution stats'} />
             <StatCard title="Published this month" value={String(publishedRows.length).padStart(2, '0')} sub={`${countType('News')} news · ${countType('Announcement')} announcements · ${countType('Event')} events`} />
             <StatCard title="Median time to read" value="N0.00" sub="From publish to first open" />
           </div>
+          {(students.error || staff.error || weeklyActive.error) && (
+            <p role="status" className="text-sm text-[#B42318]">
+              {[students.error && `Registered students: ${students.error}`, staff.error && `Registered staff: ${staff.error}`, weeklyActive.error && `Weekly activity: ${weeklyActive.error}`].filter(Boolean).join(' · ')}
+            </p>
+          )}
 
           {/* Activity + quick actions */}
           <div className="grid grid-cols-1 gap-4 md:gap-6 xl:grid-cols-3">

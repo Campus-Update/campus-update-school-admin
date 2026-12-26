@@ -1,6 +1,6 @@
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { contentApi, emergencyApi } from '../src/lib/api.js'
+import { contentApi, emergencyApi, institutionUsersApi, statsApi } from '../src/lib/api.js'
 
 const storage = new Map()
 Object.defineProperty(globalThis, 'localStorage', {
@@ -73,4 +73,18 @@ test('publishing uses the created status and avoids redundant requests', async (
 test('a failed publish of a newly created draft is surfaced', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 403 }))
   await assert.rejects(() => contentApi.publishCreated({ id: 'draft', status: 'Draft' }), { status: 403 })
+})
+
+test('institution registrations request totals by role without limiting them to active users', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ totalCount: 0 }))
+  await institutionUsersApi.list({ role: 'Student', page: 1, pageSize: 1 })
+  await institutionUsersApi.list({ role: 'Staff', page: 1, pageSize: 1 })
+  await statsApi.registrationsByDepartment()
+  await statsApi.weeklyActiveStudents()
+  assert.deepEqual(fetch.mock.calls.map((call) => call.arguments[0]), [
+    '/api/v1/institution/users?role=Student&page=1&pageSize=1',
+    '/api/v1/institution/users?role=Staff&page=1&pageSize=1',
+    '/api/v1/institution/stats/registrations-by-department',
+    '/api/v1/institution/stats/weekly-active-students',
+  ])
 })
